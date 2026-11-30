@@ -3,7 +3,7 @@
 ```
 Navegador ──https──▶ Cloudflare Pages (frontend Angular, estático)
     │
-    └────https──▶ Render (API NestJS, Docker) ──TLS verificado──▶ Neon (PostgreSQL)
+    └────https──▶ Render (API NestJS)     ──TLS verificado──▶ Neon (PostgreSQL)
 ```
 
 Orden: **1. Neon → 2. Render → 3. Cloudflare → 4. primer administrador → 5. verificación**.
@@ -37,22 +37,23 @@ Antes de empezar, decida los nombres (de ellos salen las URL):
 
 1. [dashboard.render.com](https://dashboard.render.com) → **New → Blueprint** → conecte el
    repositorio `intelecto-backend`. Render lee [`render.yaml`](render.yaml) y prepara el servicio:
-   Docker, región Ohio, plan Starter, health check, migraciones automáticas y despliegue solo si
-   pasan las pruebas de GitHub.
+   Node 22 (de `.nvmrc`), región Ohio, plan **Free**, health check, migraciones automáticas al
+   arrancar y despliegue solo si pasan las pruebas de GitHub.
 2. Le pedirá dos valores:
    - `DATABASE_URL`: la connection string de Neon.
    - `CORS_ORIGIN`: `https://intelecto-frontend.pages.dev`, o su dominio propio. Solo https,
      sin `/` al final; si son varios, sepárelos con comas.
-3. **Apply**. En el primer despliegue, el *pre-deploy* (`node scripts/migrar.js`) crea en Neon el
-   esquema, la semilla y las migraciones. En el log verá `✓ 5 archivo(s) aplicado(s)`.
+3. **Apply**. Al arrancar, `node scripts/migrar.js` aplica lo que falte en Neon (si la base ya se
+   preparó desde su computadora, verá `✓ La base ya estaba al día`).
 4. Cuando quede *Live*, abra `https://<su-api>.onrender.com/api/v1/health`: debe responder
    `{"status":"ok","db":"ok",…}`.
 
 `JWT_SECRET` lo genera Render al azar. La API **se niega a arrancar** si falta una variable, si
 algo trae un valor de ejemplo, si el SSL está apagado o si CORS no es https: el log lo indica.
 
-> **Plan**: use Starter o superior. En el plan Free el servicio se duerme tras 15 minutos sin uso;
-> la primera venta tardaría cerca de un minuto y los correos no salen mientras duerme.
+> **Plan**: Free sirve para probar. Se duerme tras 15 minutos sin uso (cerca de un minuto en
+> despertar) y bloquea los puertos de correo 25/465/587. Antes de usarlo en caja real, cambie a
+> Starter: en `render.yaml`, `plan: starter` (y, si quiere, Docker con `preDeployCommand`).
 
 ## 3. Cloudflare Pages (frontend)
 
@@ -103,8 +104,10 @@ Al entrar por primera vez, el sistema le pedirá cambiarla.
       de pago y los datos del comprobante en **Configuración**.
 - [ ] Hacer una venta de prueba, imprimir el comprobante, anularla y cuadrar la caja.
 
-**Nunca** cargue `db/sql/demo/*` en Neon: son datos de prueba. El script de migración no los toca
-y la imagen de Docker ni siquiera los incluye.
+**Datos de prueba** (`db/sql/demo/*`): solo en una base de PRUEBAS. Sus usuarios tienen una
+contraseña conocida (está en este repositorio público): cámbiela a cada uno apenas los cargue.
+Para producción use una base o rama de Neon nueva, sin datos demo. El script de migración nunca
+los carga.
 
 ---
 

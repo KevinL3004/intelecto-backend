@@ -4,18 +4,22 @@
 services:
   - type: web
     name: intelecto-backend
-    runtime: docker
-    dockerfilePath: ./Dockerfile
+    # Node directo (sin Docker); la versión sale de .nvmrc. El Dockerfile queda para planes de pago.
+    runtime: node
     branch: main
     # Misma región que la base de Neon (AWS us-east-2, Ohio): menos latencia por consulta.
     region: ohio
-    # "starter" no se duerme. En "free" el servicio se apaga tras 15 min sin uso: la primera venta
-    # tardaría ~1 min y los correos pendientes no salen mientras duerme. No apto para caja.
-    plan: starter
+    # FREE para pruebas: se duerme tras 15 min sin uso (~1 min en despertar) y bloquea los
+    # puertos SMTP 25/465/587. Antes de usarlo en caja real, cambiar a "starter".
+    plan: free
+    # devDependencies incluidas: Nest CLI y TypeScript se necesitan para compilar.
+    # --ignore-scripts: ningún paquete ejecuta código al instalarse.
+    buildCommand: npm ci --include=dev --ignore-scripts && npm run build
+    # Aplica las migraciones pendientes (con registro y bloqueo) y arranca. El plan free no
+    # tiene "pre-deploy"; si una migración falla, el arranque falla y Render mantiene la
+    # versión anterior atendiendo.
+    startCommand: node scripts/migrar.js && node dist/main.js
     healthCheckPath: /api/v1/health
-    # Antes de publicar cada versión aplica las migraciones pendientes (con registro y bloqueo).
-    # Si una falla, Render NO publica la versión nueva y la anterior sigue atendiendo.
-    preDeployCommand: node scripts/migrar.js
     # Solo despliega si pasan las pruebas de GitHub Actions (lint, pruebas, auditoría).
     autoDeployTrigger: checksPass
     envVars:
