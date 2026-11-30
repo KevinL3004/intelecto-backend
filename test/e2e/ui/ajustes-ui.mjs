@@ -23,6 +23,18 @@ const login = async (page, u) => {
   await espera(2000);
 };
 const texto = (p) => p.evaluate(() => document.body.innerText);
+/** Textos de los avisos (toasts) visibles ahora. */
+const avisos = (p) => p.evaluate(() => [...document.querySelectorAll('[aria-live="polite"] .card span')].map((s) => s.textContent.trim()).join(' | '));
+/** Cuántos avisos aparecieron desde que se instaló el contador (aunque ya se hayan ido). */
+const contarAvisos = (p) => p.evaluate(() => {
+  if (!window.__obs) {
+    window.__nAvisos = 0;
+    window.__obs = new MutationObserver((ms) => ms.forEach((m) => (window.__nAvisos += [...m.addedNodes].filter((n) => n.nodeType === 1).length)));
+    window.__obs.observe(document.querySelector('[aria-live="polite"]'), { childList: true });
+  }
+  return window.__nAvisos;
+});
+const enfocado = (p) => p.evaluate(() => document.activeElement?.id ?? '');
 const clic = async (p, sel, txt) => {
   // Reintenta hasta 3 s: Angular (sin zone.js) habilita los botones un instante después de escribir.
   for (let i = 0; i < 30; i++) {
@@ -46,6 +58,8 @@ const api = async (m, path, tk, body) => (await fetch(A + path, { method: m, hea
 try {
   console.log('--- Admin: catálogo de becas');
   const ad = await nueva();
+  await ad.goto(W + '/login', { waitUntil: 'networkidle0' });
+  ok('formularios: los obligatorios llevan * rojo (login: usuario y contraseña)', await ad.$$eval('label.req', (ls) => ls.length === 2 && ls.every((l) => getComputedStyle(l, '::after').content.includes('*'))));
   await login(ad, 'admin');
   await ad.goto(W + '/admin/becas', { waitUntil: 'networkidle0' });
   await espera(1000);
@@ -78,7 +92,7 @@ try {
   await espera(600);
   await clic(p, 'button', 'Registrar cliente nuevo');
   await espera(300);
-  await p.type('input[placeholder="Nombres"]', 'Lucía');
+  await p.type('input[placeholder="Nombres *"]', 'Lucía');
   await p.type('input[placeholder="Apellidos"]', 'Gómez');
   ok('sin celular no se puede guardar el cliente', (await habilitado(p, 'button', 'Guardar')) === false);
   await p.type('input[placeholder="Celular *"]', '5555-7788');
@@ -167,12 +181,40 @@ try {
   const sel3 = (await p.$$('select[aria-label="Agregar libro"]'))[0];
   await sel3.select(await sel3.$$eval('option', (os) => os[1].value));
   await espera(2000);
-  ok('pide el celular y bloquea el cobro', (await texto(p)).includes('Celular del cliente') && (await p.$eval('button.btn-solid', (b) => b.disabled)));
+  ok('pide el celular del cliente', (await texto(p)).includes('Celular del cliente'));
+  await p.keyboard.press('F9');
+  await espera(800);
+  ok('al cobrar sin celular: un aviso y el cursor va al campo celular', (await avisos(p)).includes('Escriba el celular del cliente') && (await enfocado(p)) === 'celcli', await enfocado(p));
+  ok('…y no se registró la venta', !(await p.$('.ticket')));
   await p.type('#celcli', '5555-9900');
   await espera(400);
   await clic(p, 'button', 'Guardar celular');
   await espera(1500);
-  ok('al guardar el celular se habilita el cobro', !(await p.$eval('button.btn-solid', (b) => b.disabled)) && (await api('GET', `/personas/${sinCel.id}`, tk)).telefono === '5555-9900');
+  ok('al guardar el celular queda registrado', (await api('GET', `/personas/${sinCel.id}`, tk)).telefono === '5555-9900');
+
+  console.log('--- Validación al cobrar (sin avisos mientras se escribe)');
+  await p.keyboard.press('F2');
+  await espera(800);
+  const s4 = (await p.$$('select[aria-label="Agregar libro"]'))[0];
+  await s4.select(await s4.$$eval('option', (os) => os[1].value));
+  await espera(1500);
+  await clic(p, 'button', 'Agregar otro alumno');
+  await espera(400);
+  const claves = await p.$$eval('input[id^="an"]', (xs) => xs.map((x) => x.id.slice(2)));
+  const antes = await contarAvisos(p);
+  await p.type(`#an${claves[1]}`, 'Hermano Sin Libros');
+  await espera(1500);
+  ok('escribir el nombre de un alumno sin libros no muestra avisos', (await contarAvisos(p)) === antes, `${antes} → ${await contarAvisos(p)}`);
+  ok('el nombre del alumno se marca obligatorio (*) con varios alumnos', await p.$eval(`label[for="an${claves[0]}"]`, (l) => l.classList.contains('req') && getComputedStyle(l, '::after').content.includes('*')));
+  await p.keyboard.press('F9');
+  await espera(800);
+  ok('al cobrar: aviso del primer pendiente (nombre del alumno 1) y cursor ahí', (await avisos(p)).includes('Escriba el nombre del alumno 1') && (await enfocado(p)) === 'an' + claves[0], await enfocado(p));
+  ok('el campo pendiente queda marcado en rojo', await p.$eval(`#an${claves[0]}`, (e) => e.classList.contains('input-error')));
+  await p.type(`#an${claves[0]}`, 'Primero');
+  await espera(1500);
+  await p.keyboard.press('F9');
+  await espera(800);
+  ok('siguiente pendiente: libros del alumno 2, cursor en "Agregar libro"', (await avisos(p)).includes('Agregue al menos un libro para Hermano Sin Libros') && (await enfocado(p)) === 'lib' + claves[1], await enfocado(p));
 
   console.log('--- Envío a domicilio desde el detalle de la venta');
   const tka = await token('admin');

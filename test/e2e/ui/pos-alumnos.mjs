@@ -74,7 +74,7 @@ try {
   await espera(600);
   await clic(p, 'button', 'Registrar cliente nuevo');
   await espera(300);
-  await p.type('input[placeholder="Nombres"]', 'Marta');
+  await p.type('input[placeholder="Nombres *"]', 'Marta');
   await p.type('input[placeholder="Apellidos"]', 'Pérez');
   await p.type('input[placeholder="Celular *"]', '5555-1234');
   await p.type('input[placeholder^="Correo"]', 'marta@example.com');
