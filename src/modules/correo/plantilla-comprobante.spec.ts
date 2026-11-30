@@ -3,6 +3,7 @@ import {
   esc,
   estadoDeEntrega,
   plantillaComprobante,
+  textoBeca,
 } from './plantilla-comprobante';
 import type { DatosEmpresa, VentaCompleta } from '../ventas/consulta-venta';
 
@@ -28,6 +29,7 @@ const linea = (id: number, ventaAlumnoId: number | null, titulo: string, estado 
   estado,
   colegioOrigen: null,
   entregadoEn: null,
+  aDomicilio: null,
 });
 const venta = (extra: Partial<VentaCompleta> = {}): VentaCompleta => ({
   id: 1,
@@ -39,6 +41,10 @@ const venta = (extra: Partial<VentaCompleta> = {}): VentaCompleta => ({
   nit: 'CF',
   clienteTelefono: null,
   clienteCorreo: 'ana@example.com',
+  clienteDireccion: null,
+  becaNombre: null,
+  becaPct: null,
+  descuentoBeca: '0.00',
   alumno: 'Luis López, Sofía López',
   grado: null,
   subtotal: '300.00',
@@ -62,6 +68,7 @@ const venta = (extra: Partial<VentaCompleta> = {}): VentaCompleta => ({
       grado: '1ro',
       licencia: 'LIC-001',
       descuento: '0.00',
+      descuentoBeca: '0.00',
       comboId: null,
     },
     {
@@ -72,6 +79,7 @@ const venta = (extra: Partial<VentaCompleta> = {}): VentaCompleta => ({
       grado: '3ro',
       licencia: null,
       descuento: '0.00',
+      descuentoBeca: '0.00',
       comboId: null,
     },
   ],
@@ -81,6 +89,7 @@ const venta = (extra: Partial<VentaCompleta> = {}): VentaCompleta => ({
     linea(3, 11, 'Inglés 3', 'RESERVADO'),
   ],
   pagos: [],
+  envios: [],
   correos: [],
   ...extra,
 });
@@ -133,5 +142,51 @@ describe('plantilla de comprobante', () => {
       'Entrega completa V-2027-000001 · Intelecto',
     );
     expect(estadoDeEntrega(venta({ estadoPago: 'ANULADA' })).texto).toBe('VENTA ANULADA');
+  });
+});
+
+describe('beca y envío a domicilio en el comprobante', () => {
+  it('separa el descuento del combo y el de la beca por alumno', () => {
+    const v = venta({
+      becaNombre: 'Beca hermanos',
+      becaPct: '50.00',
+      descuentoBeca: '150.00',
+      descuento: '200.00',
+      alumnos: [
+        {
+          id: 10,
+          alumnoId: 1,
+          nombre: 'Luis López',
+          gradoId: 1,
+          grado: '1ro',
+          licencia: '000123',
+          descuento: '200.00',
+          descuentoBeca: '150.00',
+          comboId: 5,
+        },
+      ],
+      lineas: [linea(1, 10, 'Matemática 1')],
+    });
+    const { html } = plantillaComprobante(v, empresa);
+    expect(html).toContain('Descuento combo');
+    expect(html).toContain('−Q50.00');
+    expect(html).toContain('Beca hermanos (50 %)');
+    expect(html).toContain('−Q150.00');
+  });
+
+  it('indica cuando un libro se envió a domicilio', () => {
+    const l = {
+      ...linea(1, 10, 'Matemática 1'),
+      entregadoEn: new Date('2027-02-03T15:00:00Z'),
+      aDomicilio: true,
+    };
+    const { html } = plantillaComprobante(venta({ lineas: [l] }), empresa);
+    expect(html).toContain('Enviado a domicilio el 03/02/2027');
+  });
+
+  it('textoBeca no repite el porcentaje si el nombre ya lo trae', () => {
+    expect(textoBeca('Beca 50 %', '50.00')).toBe('Beca 50 %');
+    expect(textoBeca('Excelencia', '90.00')).toBe('Excelencia (90 %)');
+    expect(textoBeca(null, '25.00')).toBe('Beca 25 %');
   });
 });

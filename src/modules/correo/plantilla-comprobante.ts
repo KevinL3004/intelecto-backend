@@ -29,7 +29,9 @@ export interface BloqueAlumno {
   titulo: string;
   grado: string | null;
   licencia: string | null;
+  /** Total de descuentos del bloque (combo + beca). */
   descuento: string;
+  descuentoBeca: string;
   lineas: LineaDeVenta[];
 }
 
@@ -40,6 +42,7 @@ export function bloquesPorAlumno(v: VentaCompleta): BloqueAlumno[] {
     grado: a.grado,
     licencia: a.licencia,
     descuento: a.descuento,
+    descuentoBeca: a.descuentoBeca ?? '0.00',
     lineas: v.lineas.filter((l) => l.ventaAlumnoId === a.id),
   }));
   const sueltas = v.lineas.filter((l) => !l.ventaAlumnoId);
@@ -49,10 +52,21 @@ export function bloquesPorAlumno(v: VentaCompleta): BloqueAlumno[] {
       grado: v.alumnos.length ? null : v.grado,
       licencia: null,
       descuento: v.alumnos.length ? '0.00' : v.descuento,
+      descuentoBeca: v.alumnos.length ? '0.00' : (v.descuentoBeca ?? '0.00'),
       lineas: sueltas,
     });
   return bloques;
 }
+
+/** Resta dos montos "0.00" sin flotantes (en centavos). */
+export const restarMonto = (a: string, b: string) =>
+  ((Math.round(Number(a) * 100) - Math.round(Number(b) * 100)) / 100).toFixed(2);
+
+/** Texto de la beca para el comprobante: "Beca 50 % (50 %)" → solo el nombre si ya trae el %. */
+export const textoBeca = (nombre: string | null, pct: string | null) => {
+  const p = pct ? `${Number(pct)} %` : '';
+  return !nombre ? `Beca ${p}`.trim() : nombre.includes('%') || !p ? nombre : `${nombre} (${p})`;
+};
 
 /** Comprobante por correo: HTML sencillo (tablas, estilos en línea) + versión de texto. */
 const fechaCorta = (d: Date | string) =>
@@ -105,7 +119,7 @@ export function plantillaComprobante(
               l.estado === 'ENTREGADO' &&
               l.entregadoEn &&
               fechaCorta(l.entregadoEn) !== fechaCorta(v.fecha)
-                ? `<br><span style="color:#047857;font-size:12px">Entregado el ${esc(fechaCorta(l.entregadoEn))}</span>`
+                ? `<br><span style="color:#047857;font-size:12px">${l.aDomicilio ? 'Enviado a domicilio' : 'Entregado'} el ${esc(fechaCorta(l.entregadoEn))}</span>`
                 : ''
             }${
               ESTADO[l.estado]
@@ -132,7 +146,24 @@ export function plantillaComprobante(
           }
           <table role="presentation" width="100%" style="border-collapse:collapse;margin-top:8px;font-size:14px">
             ${lineas}
-            ${b.descuento !== '0.00' ? fila('Descuento combo', `−Q${esc(b.descuento)}`, 'color:#047857') : ''}
+            ${
+              restarMonto(b.descuento, b.descuentoBeca) !== '0.00'
+                ? fila(
+                    'Descuento combo',
+                    `−Q${esc(restarMonto(b.descuento, b.descuentoBeca))}`,
+                    'color:#047857',
+                  )
+                : ''
+            }
+            ${
+              b.descuentoBeca !== '0.00'
+                ? fila(
+                    esc(textoBeca(v.becaNombre, v.becaPct)),
+                    `−Q${esc(b.descuentoBeca)}`,
+                    'color:#047857',
+                  )
+                : ''
+            }
           </table>
         </div>`;
     })

@@ -49,6 +49,7 @@ export class AnalisisService {
                 count(*) FILTER (WHERE v.estado_pago = 'PAGADA')::int AS ventas,
                 coalesce(sum(v.recargo) FILTER (WHERE v.estado_pago = 'PAGADA'), 0)::text AS recargos,
                 coalesce(sum(v.descuento) FILTER (WHERE v.estado_pago = 'PAGADA'), 0)::text AS descuentos,
+                coalesce(sum(v.descuento_beca) FILTER (WHERE v.estado_pago = 'PAGADA'), 0)::text AS becas,
                 count(*) FILTER (WHERE v.estado_pago = 'ANULADA')::int AS anuladas,
                 coalesce(sum(v.total) FILTER (WHERE v.estado_pago = 'ANULADA'), 0)::text AS "montoAnulado",
                 (SELECT coalesce(sum(d.cantidad), 0) FROM venta_detalle d JOIN venta v2 ON v2.id = d.venta_id
@@ -76,6 +77,8 @@ export class AnalisisService {
       alumnos: actual.alumnos,
       recargos: q2(n(actual.recargos)),
       descuentos: q2(n(actual.descuentos)),
+      /** Parte de los descuentos que corresponde a becas. */
+      becas: q2(n(actual.becas)),
       anuladas: actual.anuladas,
       montoAnulado: q2(n(actual.montoAnulado)),
     };

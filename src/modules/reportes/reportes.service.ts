@@ -152,13 +152,15 @@ export class ReportesService {
         c('cliente', 'Cliente'),
         c('nit', 'NIT'),
         c('subtotal', 'Subtotal', 'dinero'),
-        c('descuento', 'Descuento', 'dinero'),
+        c('descuento', 'Descuentos', 'dinero'),
+        c('beca', 'Beca'),
+        c('descuentoBeca', 'Desc. beca', 'dinero'),
         c('recargo', 'Recargo', 'dinero'),
         c('total', 'Total', 'dinero'),
         c('estadoPago', 'Pago'),
         c('estadoEntrega', 'Entrega'),
       ],
-      sumar: ['subtotal', 'descuento', 'recargo', 'total'],
+      sumar: ['subtotal', 'descuento', 'descuentoBeca', 'recargo', 'total'],
       cuentaParaTotal: (r) => r.estadoPago === 'PAGADA',
       consulta: (f, u, limite) => {
         const q = new Filtros();
@@ -175,7 +177,10 @@ export class ReportesService {
         return {
           sql: `SELECT v.codigo, v.fecha, co.nombre AS colegio, ca.numero AS caja, us.username AS usuario,
                        trim(pc.nombres || ' ' || pc.apellidos) AS cliente, pc.nit,
-                       v.subtotal::text, v.descuento::text, v.recargo::text, v.total::text,
+                       v.subtotal::text, v.descuento::text,
+                       CASE WHEN v.beca_id IS NOT NULL
+                            THEN v.beca_nombre || ' (' || trim_scale(v.beca_pct)::text || ' %)' END AS beca,
+                       v.descuento_beca::text AS "descuentoBeca", v.recargo::text, v.total::text,
                        v.estado_pago AS "estadoPago", v.estado_entrega AS "estadoEntrega"
                   FROM venta v JOIN colegio co ON co.id = v.colegio_id JOIN persona pc ON pc.id = v.cliente_id
                   LEFT JOIN usuario us ON us.id = v.usuario_id

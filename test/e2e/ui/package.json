@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Pruebas de pantalla (navegador automatizado). Versiones fijas.",
+  "dependencies": { "puppeteer-core": "25.17.0" }
+}

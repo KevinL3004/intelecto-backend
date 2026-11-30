@@ -6,7 +6,16 @@ import { coincide, patron } from '../../common/utils/busqueda';
 import { paginate, PaginationDto } from '../../common/dto/pagination.dto';
 import { eliminarODesactivar } from '../../common/utils/soft-delete';
 import { BitacoraService } from '../bitacora/bitacora.service';
-import { CrearPersonaDto, EditarPersonaDto } from './dto/persona.dto';
+import { BusinessError } from '../../common/errors';
+import { ContactoPersonaDto, CrearPersonaDto, EditarPersonaDto } from './dto/persona.dto';
+
+const norm = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 
 @Injectable()
 export class PersonasService {
@@ -72,6 +81,32 @@ export class PersonasService {
       entidadId: id,
       antes,
       despues,
+      ip,
+    });
+    return despues;
+  }
+
+  /** Datos de contacto (cualquier rol). El cliente genérico Consumidor Final no se modifica. */
+  async contacto(id: number, dto: ContactoPersonaDto, usuarioId: number, ip: string) {
+    const antes = await this.obtener(id);
+    if (antes.nit === 'CF' && norm(`${antes.nombres} ${antes.apellidos}`) === 'consumidor final')
+      throw new BusinessError(
+        'CLIENTE_GENERICO',
+        'Consumidor Final es genérico: registre al cliente con sus datos',
+        422,
+      );
+    const cambios: Partial<Persona> = {};
+    if (dto.telefono !== undefined) cambios.telefono = dto.telefono;
+    if (dto.correo !== undefined) cambios.correo = dto.correo;
+    if (dto.direccion !== undefined) cambios.direccion = dto.direccion;
+    const despues = await this.repo.save({ ...antes, ...cambios });
+    await this.bitacora.registrar({
+      usuarioId,
+      accion: 'EDITAR_CONTACTO',
+      entidad: 'persona',
+      entidadId: id,
+      antes: { telefono: antes.telefono, correo: antes.correo, direccion: antes.direccion },
+      despues: cambios,
       ip,
     });
     return despues;

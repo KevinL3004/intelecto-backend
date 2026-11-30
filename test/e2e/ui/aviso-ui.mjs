@@ -1,0 +1,32 @@
+import puppeteer from 'puppeteer-core';
+const W = 'http://localhost:4300';
+const b = await puppeteer.launch({ executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 120000 });
+let fallas = 0;
+const ok = (n, c, x = '') => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FAIL ') + n + (x ? '  → ' + x : '')); };
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const p = await b.newPage();
+await p.setViewport({ width: 1366, height: 900 });
+await p.setRequestInterception(true);
+p.on('request', (r) => (r.url().startsWith('http://localhost:3000/') ? r.continue({ url: r.url().replace(':3000/', ':3100/') }) : r.continue()));
+try {
+  await p.goto(W + '/login', { waitUntil: 'networkidle0', timeout: 90000 });
+  await p.type('#u', 'contador'); await p.type('#p', 'Prueba2026!'); await p.click('button[type=submit]');
+  await espera(2500);
+  await p.goto(W + '/inventario/traslados', { waitUntil: 'networkidle0', timeout: 90000 });
+  await espera(2000);
+  let t = await p.evaluate(() => document.body.innerText);
+  ok('Traslados: aviso "El sistema sugiere N traslado(s)"', /El sistema sugiere \d+ traslado/.test(t));
+  await p.goto(W + '/inventario/pedidos', { waitUntil: 'networkidle0', timeout: 90000 });
+  await espera(2000);
+  t = await p.evaluate(() => document.body.innerText);
+  ok('Pedidos: aviso de pedidos sugeridos (o ninguno si ya se pidió todo)', /El sistema sugiere \d+ pedido/.test(t) || !t.includes('El sistema sugiere'));
+  await p.goto(W + '/reportes#abastecimiento', { waitUntil: 'networkidle0', timeout: 90000 });
+  await espera(3500);
+  const y = await p.evaluate(() => document.getElementById('abastecimiento')?.getBoundingClientRect().top ?? 9999);
+  ok('el ancla baja a las sugerencias', y < 300, y);
+  const desborda = await p.evaluate(() => { const t = document.querySelector('app-abastecimiento table'); const c = t?.parentElement; return c ? c.scrollWidth - c.clientWidth : -1; });
+  ok('la tabla de sugerencias cabe sin desplazamiento horizontal', desborda <= 2, desborda);
+  await p.screenshot({ path: 'capturas/75-sugerencias.png' });
+} catch (e) { fallas++; console.log('ERROR', e.message); }
+await b.close();
+console.log(fallas ? `❌ ${fallas}` : '✅ todo pasó');

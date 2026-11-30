@@ -5,7 +5,7 @@ import { ClientIp, CurrentUser, Roles, UsuarioActual } from '../../common/decora
 import { Rol } from '../../common/roles';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 import { PersonasService } from './personas.service';
-import { CrearPersonaDto, EditarPersonaDto } from './dto/persona.dto';
+import { ContactoPersonaDto, CrearPersonaDto, EditarPersonaDto } from './dto/persona.dto';
 
 @ApiTags('personas')
 @ApiBearerAuth()
@@ -29,6 +29,17 @@ export class PersonasController {
     @ClientIp() ip: string,
   ) {
     return this.service.crear(dto, u.id, ip);
+  }
+
+  /** Todos los roles completan celular, correo o dirección del cliente al vender o entregar. */
+  @Patch(':id/contacto')
+  contacto(
+    @ParamId('id') id: number,
+    @Body() dto: ContactoPersonaDto,
+    @CurrentUser() u: UsuarioActual,
+    @ClientIp() ip: string,
+  ) {
+    return this.service.contacto(id, dto, u.id, ip);
   }
 
   @Roles(Rol.ADMIN)

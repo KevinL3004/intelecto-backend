@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Servidor SMTP falso para pruebas (guarda los correos en buzon/).",
+  "dependencies": { "smtp-server": "3.21.5" }
+}

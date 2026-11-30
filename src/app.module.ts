@@ -30,6 +30,7 @@ import { ReportesModule } from './modules/reportes/reportes.module';
 import { AppConfigModule } from './modules/config/config.module';
 import { PortalModule } from './modules/portal/portal.module';
 import { AlumnosModule } from './modules/alumnos/alumnos.module';
+import { BecasModule } from './modules/becas/becas.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { AlumnosModule } from './modules/alumnos/alumnos.module';
     GradosModule,
     CajasModule,
     MetodosPagoModule,
+    BecasModule,
     LibrosModule,
     PreciosModule,
     CombosModule,

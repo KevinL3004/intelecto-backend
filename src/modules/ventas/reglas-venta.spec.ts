@@ -1,6 +1,7 @@
 import {
   calcularPagos,
   comboCompleto,
+  descuentoBeca,
   EstadoLinea,
   estadoEntrega,
   MetodoVigente,
@@ -140,4 +141,22 @@ describe('comboCompleto', () => {
         { libroId: 2, cantidad: 1 },
       ]),
     ).toBe(false));
+});
+
+describe('descuentoBeca', () => {
+  it('aplica el porcentaje sobre la base', () => {
+    expect(descuentoBeca('500.00', '50').toFixed(2)).toBe('250.00');
+    expect(descuentoBeca('435.00', '25').toFixed(2)).toBe('108.75');
+  });
+  it('redondea a centavos (mitad hacia arriba)', () => {
+    expect(descuentoBeca('100.05', '50').toFixed(2)).toBe('50.03');
+    expect(descuentoBeca('333.33', '90').toFixed(2)).toBe('300.00');
+  });
+  it('una beca del 100 % deja exactamente Q0.00, nunca negativo', () => {
+    expect(descuentoBeca('435.00', '100').toFixed(2)).toBe('435.00');
+  });
+  it('sin beca o sin base no descuenta', () => {
+    expect(descuentoBeca('435.00', null).toFixed(2)).toBe('0.00');
+    expect(descuentoBeca('0.00', '50').toFixed(2)).toBe('0.00');
+  });
 });

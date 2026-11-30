@@ -5,7 +5,15 @@ import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'cl
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
-export const PARENTESCOS = ['PADRE', 'MADRE', 'ENCARGADO', 'OTRO'] as const;
+export const PARENTESCOS = [
+  'PADRE',
+  'MADRE',
+  'ABUELO',
+  'ABUELA',
+  'TUTOR_LEGAL',
+  'ENCARGADO',
+  'OTRO',
+] as const;
 export type Parentesco = (typeof PARENTESCOS)[number];
 
 export class CrearAlumnoDto {

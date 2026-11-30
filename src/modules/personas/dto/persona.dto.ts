@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
@@ -48,6 +48,19 @@ export class CrearPersonaDto {
   @IsEmail({}, { message: 'Correo inválido' })
   @MaxLength(120)
   correo?: string | null;
+  @ApiPropertyOptional({ description: 'Dirección para entregas a domicilio' })
+  @Transform(vacioANull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  direccion?: string | null;
 }
 
 export class EditarPersonaDto extends PartialType(CrearPersonaDto, { skipNullProperties: false }) {}
+
+/** Solo datos de contacto: cualquier rol los completa al vender (nunca nombre ni NIT). */
+export class ContactoPersonaDto extends PickType(EditarPersonaDto, [
+  'telefono',
+  'correo',
+  'direccion',
+] as const) {}

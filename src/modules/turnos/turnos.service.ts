@@ -26,6 +26,7 @@ export interface ResumenTurno {
   efectivoVentas: string;
   tarjeta: string;
   transferencia: string;
+  deposito: string;
   retiros: string;
   ingresos: string;
   reembolsos: string;
@@ -407,6 +408,7 @@ export class TurnosService {
         efectivoVentas: oculto ? null : res.efectivoVentas,
         tarjeta: res.tarjeta,
         transferencia: res.transferencia,
+        deposito: res.deposito,
         retiros: res.retiros,
         ingresos: res.ingresos,
         reembolsos: res.reembolsos,
@@ -445,6 +447,8 @@ export class TurnosService {
                     WHERE p.turno_id = $1 AND NOT p.anulado AND mp.codigo = 'TARJETA'), 0)::text AS tarjeta,
          coalesce((SELECT sum(p.monto_total) FROM venta_pago p JOIN metodo_pago mp ON mp.id = p.metodo_pago_id
                     WHERE p.turno_id = $1 AND NOT p.anulado AND mp.codigo = 'TRANSFERENCIA'), 0)::text AS transferencia,
+         coalesce((SELECT sum(p.monto_total) FROM venta_pago p JOIN metodo_pago mp ON mp.id = p.metodo_pago_id
+                    WHERE p.turno_id = $1 AND NOT p.anulado AND mp.codigo = 'DEPOSITO'), 0)::text AS deposito,
          coalesce((SELECT sum(monto) FROM movimiento_caja WHERE turno_id = $1 AND tipo = 'RETIRO'), 0)::text AS retiros,
          coalesce((SELECT sum(monto) FROM movimiento_caja WHERE turno_id = $1 AND tipo = 'INGRESO'), 0)::text AS ingresos,
          coalesce((SELECT sum(monto) FROM movimiento_caja WHERE turno_id = $1 AND tipo = 'REEMBOLSO'), 0)::text AS reembolsos`,
@@ -456,6 +460,7 @@ export class TurnosService {
       efectivoVentas: fmt(r.efectivoVentas),
       tarjeta: fmt(r.tarjeta),
       transferencia: fmt(r.transferencia),
+      deposito: fmt(r.deposito),
       retiros: fmt(r.retiros),
       ingresos: fmt(r.ingresos),
       reembolsos: fmt(r.reembolsos),

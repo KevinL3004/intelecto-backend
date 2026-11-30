@@ -19,6 +19,7 @@ import { asignarFifo, bloquearStock, kardex, moverStock } from '../inventario/st
 import {
   calcularPagos,
   comboCompleto,
+  descuentoBeca,
   ErrorRegla,
   EstadoLinea,
   estadoEntrega,
@@ -63,10 +64,23 @@ export interface Cotizacion {
   ciclo: number;
   lineas: LineaPlan[];
   /** Totales por alumno (mismo orden que `alumnos` en la petición). */
-  grupos: { indice: number; subtotal: string; descuento: string; comboAplicado: boolean }[];
+  grupos: {
+    indice: number;
+    subtotal: string;
+    /** Total de descuentos del alumno (combo + beca). */
+    descuento: string;
+    descuentoCombo: string;
+    descuentoBeca: string;
+    comboAplicado: boolean;
+  }[];
   subtotal: string;
+  /** Total de descuentos (combos + beca). */
   descuento: string;
+  descuentoCombo: string;
+  descuentoBeca: string;
   comboAplicado: boolean;
+  /** Beca aplicada (porcentaje vigente del catálogo) o null. */
+  beca: { id: number; nombre: string; porcentaje: string } | null;
   /** subtotal − descuento: lo que deben cubrir los montos base de los pagos. */
   aPagar: string;
   pagos: ResultadoPagos | null;
@@ -103,6 +117,12 @@ const gruposDe = (dto: CotizarVentaDto): Grupo[] => {
   return [{ indice: 0, alumno: null, comboId: dto.comboId, lineas: dto.lineas ?? [] }];
 };
 
+/**
+ * Clave para comparar licencias: "123", "000123" y "00123" son la misma tarjeta
+ * (sin ceros a la izquierda y en mayúsculas para las antiguas con letras).
+ */
+export const claveLicencia = (l: string) => l.trim().toUpperCase().replace(/^0+/, '');
+
 @Injectable()
 export class VentasService {
   constructor(
@@ -134,11 +154,19 @@ export class VentasService {
       const colegioId = this.colegioVenta(u, dto.colegioId, turno.colegioId);
 
       const [cliente] = await m.query(
-        `SELECT id, correo, (nit = 'CF' AND f_norm(nombres || ' ' || apellidos) = 'consumidor final') AS generico
+        `SELECT id, correo, telefono,
+                (nit = 'CF' AND f_norm(nombres || ' ' || apellidos) = 'consumidor final') AS generico
            FROM persona WHERE id = $1 AND activo`,
         [dto.clienteId],
       );
       if (!cliente) throw new BadRequestException('Cliente no encontrado');
+      // El celular es el contacto para avisos y entregas: obligatorio salvo para Consumidor Final.
+      if (!cliente.generico && !cliente.telefono?.trim())
+        throw new BusinessError(
+          'CLIENTE_SIN_TELEFONO',
+          'Registre el número de celular del cliente antes de cobrar',
+          422,
+        );
       const grupos = gruposDe(dto);
       await this.validarAlumnos(m, grupos);
 
@@ -151,10 +179,12 @@ export class VentasService {
 
       const [v] = await m.query(
         `INSERT INTO venta (codigo, canal, colegio_id, cliente_id, alumno, grado_id, ciclo, turno_id, usuario_id,
-                            subtotal, descuento, recargo, total, estado_pago, estado_entrega, observacion)
+                            subtotal, descuento, recargo, total, estado_pago, estado_entrega, observacion,
+                            beca_id, beca_nombre, beca_pct, descuento_beca)
          VALUES ('V-' || to_char(now() AT TIME ZONE 'America/Guatemala', 'YYYY') || '-' ||
                  lpad(nextval('seq_codigo_venta')::text, 6, '0'),
-                 'PRESENCIAL', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PAGADA', $12, $13)
+                 'PRESENCIAL', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PAGADA', $12, $13,
+                 $14, $15, $16, $17)
          RETURNING id, codigo`,
         [
           colegioId,
@@ -176,6 +206,10 @@ export class VentasService {
             })),
           ),
           dto.observacion || null,
+          c.beca?.id ?? null,
+          c.beca?.nombre ?? null,
+          c.beca?.porcentaje ?? null,
+          c.descuentoBeca,
         ],
       );
 
@@ -186,14 +220,16 @@ export class VentasService {
         const alumnoId = await this.resolverAlumno(m, g.alumno, cliente, colegioId, u.id);
         const r = c.grupos.find((x) => x.indice === g.indice)!;
         const [va] = await m.query(
-          `INSERT INTO venta_alumno (venta_id, alumno_id, grado_id, combo_id, descuento, licencia, orden)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+          `INSERT INTO venta_alumno (venta_id, alumno_id, grado_id, combo_id, descuento, descuento_beca,
+                                     licencia, orden)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
           [
             v.id,
             alumnoId,
             g.alumno.gradoId ?? null,
             r.comboAplicado ? g.comboId : null,
             r.descuento,
+            r.descuentoBeca,
             g.alumno.licencia ?? null,
             g.indice,
           ],
@@ -416,7 +452,7 @@ export class VentasService {
     if (new Set(ids).size !== ids.length)
       throw new BadRequestException('Un mismo alumno aparece dos veces en la venta');
     const licencias = conAlumno.map((g) => g.alumno!.licencia).filter((x): x is string => !!x);
-    if (new Set(licencias).size !== licencias.length)
+    if (new Set(licencias.map(claveLicencia)).size !== licencias.length)
       throw new BusinessError('LICENCIA_DUPLICADA', 'Hay una licencia repetida en la venta', 409);
     if (licencias.length) await this.licenciasLibres(m, licencias);
   }
@@ -424,13 +460,14 @@ export class VentasService {
   /** Una licencia solo se vende una vez (salvo que su venta se haya anulado). */
   private async licenciasLibres(m: EntityManager, licencias: string[], excepto?: number) {
     // Bloqueo por licencia: dos cajas no pueden registrar la misma a la vez.
-    for (const l of [...licencias].sort())
-      await m.query(`SELECT pg_advisory_xact_lock(hashtext('licencia:' || upper($1)))`, [l]);
+    const claves = [...new Set(licencias.map(claveLicencia))].sort();
+    for (const k of claves)
+      await m.query(`SELECT pg_advisory_xact_lock(hashtext('licencia:' || $1))`, [k]);
     const [usada] = await m.query(
       `SELECT va.licencia, v.codigo FROM venta_alumno va JOIN venta v ON v.id = va.venta_id
-        WHERE upper(va.licencia) = ANY($1::text[]) AND v.estado_pago <> 'ANULADA'
+        WHERE ltrim(upper(va.licencia), '0') = ANY($1::text[]) AND v.estado_pago <> 'ANULADA'
           AND ($2::bigint IS NULL OR va.id <> $2) LIMIT 1`,
-      [licencias.map((l) => l.toUpperCase()), excepto ?? null],
+      [claves, excepto ?? null],
     );
     if (usada)
       throw new BusinessError(
@@ -555,6 +592,25 @@ export class VentasService {
       const pedidas = dto.lineas.map((e) => ({ e, l: porId.get(e.detalleId) }));
       if (new Set(dto.lineas.map((e) => e.detalleId)).size !== dto.lineas.length)
         throw new BadRequestException('Líneas repetidas');
+      // A domicilio: la dirección es la indicada o, si no, la registrada del cliente.
+      const modalidad = dto.modalidad ?? 'COLEGIO';
+      let direccion: string | null = null;
+      if (modalidad === 'DOMICILIO') {
+        const [cli] = await m.query(
+          `SELECT p.id, p.direccion FROM venta v JOIN persona p ON p.id = v.cliente_id WHERE v.id = $1`,
+          [id],
+        );
+        direccion = dto.direccion?.trim() || cli?.direccion?.trim() || null;
+        if (!direccion)
+          throw new BusinessError(
+            'DIRECCION_REQUERIDA',
+            'Indique la dirección de entrega a domicilio',
+            422,
+          );
+        // Primera vez que se registra: queda en la ficha del cliente para la próxima.
+        if (!cli.direccion?.trim())
+          await m.query(`UPDATE persona SET direccion = $2 WHERE id = $1`, [cli.id, direccion]);
+      }
       await bloquearStock(m, v.colegioId, pedidas.map((x) => x.l?.libroId ?? 0).filter(Boolean));
       for (const { e, l } of pedidas) {
         if (!l) throw new BadRequestException('La línea no pertenece a la venta');
@@ -582,8 +638,10 @@ export class VentasService {
           usuarioId: u.id,
         });
         await m.query(
-          `INSERT INTO entrega (venta_detalle_id, cantidad, usuario_id) VALUES ($1, $2, $3)`,
-          [l.id, e.cantidad, u.id],
+          `INSERT INTO entrega (venta_detalle_id, cantidad, usuario_id, modalidad, direccion_envio,
+                                referencia_envio)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [l.id, e.cantidad, u.id, modalidad, direccion, dto.referenciaEnvio || null],
         );
         l.entregada += e.cantidad;
         if (l.entregada === l.cantidad) l.estado = 'ENTREGADO';
@@ -875,7 +933,18 @@ export class VentasService {
         }
       }
 
-    // Descuento de combo por alumno: cada uno con su combo completo.
+    // Beca: la elige quien vende de las que definió el Administrador (porcentaje del catálogo).
+    let beca: Cotizacion['beca'] = null;
+    if (dto.becaId) {
+      const [b] = await m.query(
+        `SELECT id, nombre, porcentaje::text AS porcentaje FROM beca WHERE id = $1 AND activo`,
+        [dto.becaId],
+      );
+      if (b) beca = b;
+      else errores.push({ error: 'BECA_INVALIDA', message: 'La beca no existe o fue desactivada' });
+    }
+
+    // Descuento de combo por alumno (cada uno con su combo completo) y, sobre lo que queda, la beca.
     const resumen: Cotizacion['grupos'] = [];
     for (const g of grupos) {
       const subtotalG = lineas
@@ -896,15 +965,20 @@ export class VentasService {
             descuentoG = Decimal.min(money(combo.descuento), subtotalG);
         }
       }
+      const becaG = descuentoBeca(subtotalG.minus(descuentoG), beca?.porcentaje);
       resumen.push({
         indice: g.indice,
         subtotal: subtotalG.toFixed(2),
-        descuento: descuentoG.toFixed(2),
+        descuento: descuentoG.plus(becaG).toFixed(2),
+        descuentoCombo: descuentoG.toFixed(2),
+        descuentoBeca: becaG.toFixed(2),
         comboAplicado: descuentoG.gt(0),
       });
     }
     const subtotal = lineas.reduce((a, l) => a.plus(l.subtotal), new Decimal(0));
-    const descuento = resumen.reduce((a, g) => a.plus(g.descuento), new Decimal(0));
+    const suma = (k: 'descuento' | 'descuentoCombo' | 'descuentoBeca') =>
+      resumen.reduce((a, g) => a.plus(g[k]), new Decimal(0));
+    const descuento = suma('descuento');
     const aPagar = subtotal.minus(descuento);
 
     const metodos: MetodoVigente[] = await m.query(
@@ -934,7 +1008,10 @@ export class VentasService {
       grupos: resumen,
       subtotal: subtotal.toFixed(2),
       descuento: descuento.toFixed(2),
+      descuentoCombo: suma('descuentoCombo').toFixed(2),
+      descuentoBeca: suma('descuentoBeca').toFixed(2),
       comboAplicado: resumen.some((g) => g.comboAplicado),
+      beca,
       aPagar: aPagar.toFixed(2),
       pagos,
       metodos,

@@ -1,0 +1,8 @@
+node_modules/
+smtp/buzon*/
+ui/web/
+ui/capturas/
+capturas/
+salidas/
+*.log
+.pids/

@@ -11,6 +11,9 @@ export async function consultarVenta(m: Consultor, id: number) {
     `SELECT v.id, v.codigo, v.canal, v.colegio_id AS "colegioId", co.nombre AS colegio, v.ciclo,
             v.cliente_id AS "clienteId", trim(pc.nombres || ' ' || pc.apellidos) AS cliente, pc.nit,
             pc.telefono AS "clienteTelefono", pc.correo AS "clienteCorreo",
+            pc.direccion AS "clienteDireccion",
+            v.beca_nombre AS "becaNombre", v.beca_pct::text AS "becaPct",
+            v.descuento_beca::text AS "descuentoBeca",
             v.alumno, v.grado_id AS "gradoId", g.nombre AS grado,
             v.subtotal, v.descuento, v.recargo, v.total, v.estado_pago AS "estadoPago",
             v.estado_entrega AS "estadoEntrega", v.observacion, v.fecha,
@@ -37,6 +40,7 @@ export async function consultarVenta(m: Consultor, id: number) {
   const alumnos: AlumnoDeVenta[] = await m.query(
     `SELECT va.id, va.alumno_id AS "alumnoId", trim(a.nombres || ' ' || a.apellidos) AS nombre,
             va.grado_id AS "gradoId", g.nombre AS grado, va.licencia, va.descuento::text AS descuento,
+            va.descuento_beca::text AS "descuentoBeca",
             va.combo_id AS "comboId"
        FROM venta_alumno va JOIN alumno a ON a.id = va.alumno_id
        LEFT JOIN grado g ON g.id = va.grado_id
@@ -48,7 +52,9 @@ export async function consultarVenta(m: Consultor, id: number) {
             d.cantidad, d.cantidad_entregada AS "cantidadEntregada",
             d.precio_unitario AS "precioUnitario", d.subtotal, d.estado,
             d.colegio_origen_id AS "colegioOrigenId", co.nombre AS "colegioOrigen",
-            (SELECT max(e.fecha) FROM entrega e WHERE e.venta_detalle_id = d.id) AS "entregadoEn"
+            (SELECT max(e.fecha) FROM entrega e WHERE e.venta_detalle_id = d.id) AS "entregadoEn",
+            (SELECT e.modalidad = 'DOMICILIO' FROM entrega e WHERE e.venta_detalle_id = d.id
+              ORDER BY e.fecha DESC, e.id DESC LIMIT 1) AS "aDomicilio"
        FROM venta_detalle d JOIN libro l ON l.id = d.libro_id
        LEFT JOIN colegio co ON co.id = d.colegio_origen_id
       WHERE d.venta_id = $1 ORDER BY l.titulo, d.id`,
@@ -62,12 +68,23 @@ export async function consultarVenta(m: Consultor, id: number) {
       WHERE p.venta_id = $1 ORDER BY p.id`,
     [id],
   );
+  // Envíos a domicilio (una fila por envío: las entregas de una misma operación comparten fecha).
+  const envios = await m.query(
+    `SELECT e.fecha, e.direccion_envio AS direccion, e.referencia_envio AS referencia,
+            sum(e.cantidad)::int AS libros, u.username AS usuario
+       FROM entrega e JOIN venta_detalle d ON d.id = e.venta_detalle_id
+       JOIN usuario u ON u.id = e.usuario_id
+      WHERE d.venta_id = $1 AND e.modalidad = 'DOMICILIO'
+      GROUP BY e.fecha, e.direccion_envio, e.referencia_envio, u.username
+      ORDER BY e.fecha`,
+    [id],
+  );
   const correos = await m.query(
     `SELECT id, destinatario, estado, intentos, creado_en AS "creadoEn", enviado_en AS "enviadoEn"
        FROM correo_saliente WHERE venta_id = $1 ORDER BY id DESC LIMIT 5`,
     [id],
   );
-  return { ...v, alumnos, lineas, pagos, correos } as VentaCompleta;
+  return { ...v, alumnos, lineas, pagos, envios, correos } as VentaCompleta;
 }
 
 export interface AlumnoDeVenta {
@@ -78,6 +95,7 @@ export interface AlumnoDeVenta {
   grado: string | null;
   licencia: string | null;
   descuento: string;
+  descuentoBeca: string;
   comboId: number | null;
 }
 
@@ -94,6 +112,8 @@ export interface LineaDeVenta {
   estado: string;
   colegioOrigen: string | null;
   entregadoEn: Date | null;
+  /** La última entrega de la línea fue enviada a domicilio. */
+  aDomicilio: boolean | null;
 }
 
 export interface VentaCompleta {
@@ -106,6 +126,10 @@ export interface VentaCompleta {
   nit: string;
   clienteTelefono: string | null;
   clienteCorreo: string | null;
+  clienteDireccion: string | null;
+  becaNombre: string | null;
+  becaPct: string | null;
+  descuentoBeca: string;
   alumno: string | null;
   grado: string | null;
   subtotal: string;
@@ -132,6 +156,13 @@ export interface VentaCompleta {
     recibido: string | null;
     vuelto: string | null;
     anulado: boolean;
+  }[];
+  envios: {
+    fecha: Date;
+    direccion: string;
+    referencia: string | null;
+    libros: number;
+    usuario: string;
   }[];
   correos: { id: number; destinatario: string; estado: string; enviadoEn: Date | null }[];
 }

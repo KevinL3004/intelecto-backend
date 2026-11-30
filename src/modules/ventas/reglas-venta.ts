@@ -191,3 +191,13 @@ export function comboCompleto(
   for (const l of lineas) porLibro.set(l.libroId, (porLibro.get(l.libroId) ?? 0) + l.cantidad);
   return combo.length > 0 && combo.every((c) => (porLibro.get(c.libroId) ?? 0) >= c.cantidad);
 }
+
+/**
+ * Beca: porcentaje sobre lo que queda después del descuento de combo, redondeado a 2 decimales.
+ * Nunca supera esa base (una beca del 100 % deja el alumno en Q0.00).
+ */
+export function descuentoBeca(base: Decimal.Value, pct: Decimal.Value | null | undefined) {
+  const b = money(base);
+  if (!pct || b.lte(0)) return new Decimal(0);
+  return Decimal.min(b, b.mul(pct).div(100).toDecimalPlaces(2));
+}

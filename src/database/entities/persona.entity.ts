@@ -16,6 +16,8 @@ export class Persona {
   @Column() nit: string;
   @Column({ type: 'varchar', nullable: true }) dpi: string | null;
   @Column({ type: 'varchar', nullable: true }) telefono: string | null;
+  /** Dirección de entrega a domicilio (y de facturación cuando aplique). */
+  @Column({ type: 'varchar', nullable: true }) direccion: string | null;
   @Column({ type: 'varchar', nullable: true }) correo: string | null;
   @Column({ default: true }) activo: boolean;
   @CreateDateColumn({ name: 'creado_en', type: 'timestamptz' }) creadoEn: Date;

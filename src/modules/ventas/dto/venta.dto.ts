@@ -31,7 +31,8 @@ export class LineaVentaDto {
 }
 
 /** Licencia digital: letras, números y guiones (sin espacios raros ni caracteres de control). */
-export const LICENCIA = /^[A-Za-z0-9][A-Za-z0-9._-]{2,59}$/;
+/** Número de licencia digital: solo dígitos (conserva ceros a la izquierda), no todo ceros. */
+export const LICENCIA = /^(?=\d*[1-9])\d{1,12}$/;
 const mayus = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() || undefined : value;
 
@@ -61,7 +62,7 @@ export class AlumnoVentaDto {
   @ApiPropertyOptional({ description: 'Número de licencia digital del sitio didáctico' })
   @IsOptional()
   @Transform(mayus)
-  @Matches(LICENCIA, { message: 'Licencia inválida: use letras, números y guiones (3 a 60)' })
+  @Matches(LICENCIA, { message: 'Licencia inválida: solo números (hasta 12 dígitos)' })
   licencia?: string;
   @ApiProperty({ type: [LineaVentaDto] })
   @IsArray()
@@ -128,6 +129,10 @@ export class CotizarVentaDto {
   @ValidateNested({ each: true })
   @Type(() => AlumnoVentaDto)
   alumnos?: AlumnoVentaDto[];
+  @ApiPropertyOptional({ description: 'Beca del catálogo (la define el Administrador)' })
+  @IsOptional()
+  @EsId()
+  becaId?: number;
   @ApiPropertyOptional({ description: 'true: se entrega ya; false: el cliente recoge después' })
   @IsOptional()
   @IsBoolean()
@@ -154,7 +159,6 @@ export class CrearVentaDto extends OmitType(CotizarVentaDto, ['pagos'] as const)
   observacion?: string;
   @ApiProperty({ type: [PagoDto] })
   @IsArray()
-  @ArrayMinSize(1, { message: 'Registre al menos un pago' })
   @ArrayMaxSize(10)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
@@ -166,7 +170,7 @@ export class LicenciaDto {
   @ApiProperty({ nullable: true, description: 'null para quitarla' })
   @Transform(mayus)
   @ValidateIf((o: LicenciaDto) => o.licencia !== null && o.licencia !== undefined)
-  @Matches(LICENCIA, { message: 'Licencia inválida: use letras, números y guiones (3 a 60)' })
+  @Matches(LICENCIA, { message: 'Licencia inválida: solo números (hasta 12 dígitos)' })
   licencia: string | null;
 }
 
@@ -197,6 +201,24 @@ export class EntregarDto {
   @ValidateNested({ each: true })
   @Type(() => EntregaItemDto)
   lineas: EntregaItemDto[];
+  @ApiPropertyOptional({ enum: ['COLEGIO', 'DOMICILIO'], default: 'COLEGIO' })
+  @IsOptional()
+  @IsIn(['COLEGIO', 'DOMICILIO'])
+  modalidad?: 'COLEGIO' | 'DOMICILIO';
+  @ApiPropertyOptional({
+    description: 'Dirección de envío (obligatoria a domicilio si el cliente no tiene)',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(250)
+  direccion?: string;
+  @ApiPropertyOptional({ description: 'Guía o referencia del envío' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  referenciaEnvio?: string;
 }
 
 export class AnularVentaDto {
