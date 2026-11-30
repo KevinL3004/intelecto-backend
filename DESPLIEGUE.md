@@ -1,7 +1,7 @@
-# Despliegue a producción — Neon + Render + Cloudflare Pages
+# Despliegue a producción — Neon + Render + Cloudflare
 
 ```
-Navegador ──https──▶ Cloudflare Pages (frontend Angular, estático)
+Navegador ──https──▶ Cloudflare Workers (frontend Angular, estático)
     │
     └────https──▶ Render (API NestJS)     ──TLS verificado──▶ Neon (PostgreSQL)
 ```
@@ -14,7 +14,7 @@ Antes de empezar, decida los nombres (de ellos salen las URL):
 | Servicio | Nombre sugerido | URL resultante |
 |---|---|---|
 | Render | `intelecto-backend` | `https://intelecto-backend.onrender.com` (si el nombre está tomado, Render agrega un sufijo) |
-| Cloudflare Pages | `intelecto-frontend` | `https://intelecto-frontend.pages.dev` |
+| Cloudflare (Workers) | `intelecto-frontend` | `https://intelecto-frontend.<su-cuenta>.workers.dev` |
 
 ---
 
@@ -41,7 +41,7 @@ Antes de empezar, decida los nombres (de ellos salen las URL):
    arrancar y despliegue solo si pasan las pruebas de GitHub.
 2. Le pedirá dos valores:
    - `DATABASE_URL`: la connection string de Neon.
-   - `CORS_ORIGIN`: `https://intelecto-frontend.pages.dev`, o su dominio propio. Solo https,
+   - `CORS_ORIGIN`: la URL https del frontend (`https://intelecto-frontend.<su-cuenta>.workers.dev`), o su dominio propio. Solo https,
      sin `/` al final; si son varios, sepárelos con comas.
 3. **Apply**. Al arrancar, `node scripts/migrar.js` aplica lo que falte en Neon (si la base ya se
    preparó desde su computadora, verá `✓ La base ya estaba al día`).
@@ -55,27 +55,25 @@ algo trae un valor de ejemplo, si el SSL está apagado o si CORS no es https: el
 > despertar) y bloquea los puertos de correo 25/465/587. Antes de usarlo en caja real, cambie a
 > Starter: en `render.yaml`, `plan: starter` (y, si quiere, Docker con `preDeployCommand`).
 
-## 3. Cloudflare Pages (frontend)
+## 3. Cloudflare (frontend)
 
-1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages → Create → Pages →
-   Connect to Git** → repositorio `intelecto-frontend`.
-2. Configuración del build:
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages → Create** → importar el
+   repositorio `intelecto-frontend` desde GitHub (Cloudflare lo crea como Worker de archivos
+   estáticos; el repositorio ya trae `wrangler.jsonc`).
+2. En el proyecto → **Settings → Build**:
 
    | Campo | Valor |
    |---|---|
-   | Project name | `intelecto-frontend` |
-   | Production branch | `main` |
-   | Framework preset | `None` |
    | Build command | `npm run build:cloudflare` |
-   | Build output directory | `dist/intelecto-frontend/browser` |
-   | Variable `API_URL` | `https://<su-api>.onrender.com` (la URL real del paso 2) |
-   | Variable `NODE_VERSION` | `22.23.5` |
+   | Deploy command | `npx wrangler deploy` |
+   | **Build variables** `API_URL` | `https://<su-api>.onrender.com` (la URL real del paso 2) |
+   | **Build variables** `NODE_VERSION` | `22.23.5` |
 
-   `build:cloudflare` escribe `API_URL` en la configuración de la app y en la política de
-   seguridad (CSP `connect-src`), para que ambas coincidan siempre. Si la URL no es https, el
-   build falla a propósito.
-3. **Save and Deploy**. Si Cloudflare le asignó una URL distinta de la que puso en
-   `CORS_ORIGIN`, corríjala en Render (Environment) y guarde: se redespliega solo.
+   Van en **Build variables**, no en "Variables and secrets" (esas son de ejecución y el build
+   no las ve). `build:cloudflare` escribe `API_URL` en la app y en la CSP (`connect-src`); si la
+   URL no es https, el build falla a propósito.
+3. Despliegue (o un `git push` a `main`). La URL queda en **Settings → Domains**
+   (`https://intelecto-frontend.<su-cuenta>.workers.dev`): póngala como `CORS_ORIGIN` en Render.
 
 ## 4. Primer administrador
 
@@ -93,8 +91,8 @@ Al entrar por primera vez, el sistema le pedirá cambiarla.
 
 - [ ] `https://<api>/api/v1/health` → `"db":"ok"`.
 - [ ] `https://<api>/api/docs` → **404** (Swagger apagado en producción).
-- [ ] `https://intelecto-frontend.pages.dev` carga; entra con `admin` y obliga a cambiar la contraseña.
-- [ ] Recargar una pantalla interna (p. ej. `/ventas`) no da 404 (regla SPA de `_redirects`).
+- [ ] La URL del frontend carga; entra con `admin` y obliga a cambiar la contraseña.
+- [ ] Recargar una pantalla interna (p. ej. `/ventas`) no da 404 (`not_found_handling` de `wrangler.jsonc`).
 - [ ] [securityheaders.com](https://securityheaders.com) sobre el frontend → **A** o mejor.
 - [ ] La consola del navegador (F12) no muestra errores de CSP ni de CORS.
 - [ ] **Bitácora** (Administración): las acciones registran la IP real de quien las hizo, no una
