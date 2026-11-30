@@ -116,6 +116,30 @@ try {
   const ticket = await p.$eval('.ticket', (e) => e.innerText).catch(() => '');
   ok('ticket con la beca por alumno y la licencia', ticket.includes('Hermanos (50 %)') && ticket.includes('004321'), ticket.slice(0, 200).replace(/\n/g, ' | '));
 
+  console.log('--- POS: estado por libro (uno se lleva, otro queda pendiente)');
+  await p.keyboard.press('F2');
+  await espera(800);
+  const sl = (await p.$$('select[aria-label="Agregar libro"]'))[0];
+  // Dos libros CON existencia (los que no tienen no muestran la casilla: no se pueden entregar ya).
+  const ops = await sl.$$eval('option', (os) =>
+    os.filter((o) => o.value && /\d+ disp\./.test(o.textContent)).slice(0, 2).map((o) => o.value),
+  );
+  await sl.select(ops[0]);
+  await espera(1500);
+  const sl2 = (await p.$$('select[aria-label="Agregar libro"]'))[0];
+  await sl2.select(ops[1]);
+  await espera(2500);
+  const casillas = await p.$$('input[aria-label^="Se lleva ahora: "]');
+  ok('cada libro con existencia tiene su casilla "Se lleva ahora"', casillas.length === 2, String(casillas.length));
+  await casillas[1].click();
+  await espera(2500);
+  ok('el libro desmarcado queda reservado', /reserv/i.test(await texto(p)));
+  await p.keyboard.press('F9');
+  await espera(3000);
+  const tkMix = await p.$eval('.ticket', (e) => e.innerText).catch(() => '');
+  ok('ticket: PENDIENTE DE ENTREGA · 1 libro por entregar', tkMix.includes('PENDIENTE DE ENTREGA') && tkMix.includes('1 libro(s) por entregar'), tkMix.slice(0, 200).replace(/\n/g, ' | '));
+  await p.screenshot({ path: 'capturas/84-pos-por-libro.png', fullPage: true });
+
   console.log('--- POS: beca del 100 %');
   await p.keyboard.press('F2');
   await espera(800);

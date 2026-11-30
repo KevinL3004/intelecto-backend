@@ -906,7 +906,8 @@ export class VentasService {
             ...base,
             cantidad: conStock,
             subtotal: sub(conStock),
-            estado: entregarAhora ? 'ENTREGADO' : 'RESERVADO',
+            // Por libro: del combo unos se entregan ya y otros quedan reservados para después.
+            estado: (pedida.entregarAhora ?? entregarAhora) ? 'ENTREGADO' : 'RESERVADO',
             error: null,
           });
         if (sinStock > 0) {

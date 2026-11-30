@@ -28,6 +28,14 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 export class LineaVentaDto {
   @ApiProperty() @EsId() libroId: number;
   @ApiProperty({ example: 1 }) @IsInt() @Min(1) @Max(99) cantidad: number;
+  @ApiPropertyOptional({
+    description:
+      'Solo este libro: true = se lo lleva ahora; false = queda reservado para recoger. ' +
+      'Si no viene, aplica "entregarAhora" de la venta.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  entregarAhora?: boolean;
 }
 
 /** Licencia digital: letras, números y guiones (sin espacios raros ni caracteres de control). */

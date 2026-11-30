@@ -143,4 +143,16 @@ ok('reporte de ventas con columna de beca', rep.columnas.some((x) => x.clave ===
 const an = (await call('contador', 'GET', '/reportes/analisis?dias=30')).j;
 ok('el análisis separa lo descontado por becas', Number(an.kpis.becas) > 0 && Number(an.kpis.descuentos) >= Number(an.kpis.becas), `${an.kpis.descuentos} / becas ${an.kpis.becas}`);
 
+console.log('--- Estado por libro: unos se entregan y otros quedan pendientes');
+await call('admin', 'POST', '/inventario/ajuste', { colegioId: turno.colegioId ?? 1, libroId: Bk, existencia: 30, motivo: 'Prueba por libro' });
+const mix = [{ libroId: A, cantidad: 1, entregarAhora: true }, { libroId: Bk, cantidad: 1, entregarAhora: false }];
+c = (await call('cajero.norte', 'POST', '/ventas/cotizar', { alumnos: [{ nombres: 'Mixto', lineas: mix }] })).j;
+ok('la cotización respeta la elección por libro', c.lineas.find((l) => l.libroId === A)?.estado === 'ENTREGADO' && c.lineas.find((l) => l.libroId === Bk)?.estado === 'RESERVADO', c.lineas.map((l) => l.estado).join());
+r = await call('cajero.norte', 'POST', '/ventas', { clienteId: ana.id, alumnos: [{ nombres: 'Mixto', apellidos: 'Prueba', lineas: mix }], pagos: [{ metodoPagoId: EF, montoBase: c.aPagar }] });
+ok('un libro entregado y otro reservado → entrega PARCIAL', r.s === 201 && r.j.estadoEntrega === 'PARCIAL', err(r) + ' ' + r.j?.estadoEntrega);
+const reservada = r.j.lineas.find((l) => l.estado === 'RESERVADO');
+r = await call('cajero.norte', 'POST', `/ventas/${r.j.id}/entregas`, { lineas: [{ detalleId: reservada.id, cantidad: 1 }] });
+ok('al entregar el pendiente la venta queda COMPLETA', r.s === 201 && r.j.estadoEntrega === 'COMPLETA', r.j?.estadoEntrega);
+ok('entregarAhora por libro no booleano → 400', (await call('cajero.norte', 'POST', '/ventas/cotizar', { lineas: [{ libroId: A, cantidad: 1, entregarAhora: 'si' }] })).s === 400);
+
 console.log('\n' + (fallas ? `❌ ${fallas} prueba(s) fallaron` : '✅ Becas, depósito, celular, licencias, parentescos y domicilio: todo pasó'));
