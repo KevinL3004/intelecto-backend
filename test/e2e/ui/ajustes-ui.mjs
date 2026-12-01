@@ -1,5 +1,6 @@
 // UI: becas (admin y POS), beca del 100 %, celular obligatorio, licencia numérica y envío a domicilio.
 import puppeteer from 'puppeteer-core';
+import { agregarLibro, opcionesLibros } from './libros.mjs';
 const W = 'http://localhost:4300', A = 'http://localhost:3100/api/v1';
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 120000 });
 let fallas = 0;
@@ -91,8 +92,9 @@ try {
   await p.type('#cli', 'Lucía');
   await espera(600);
   await clic(p, 'button', 'Registrar cliente nuevo');
-  await espera(300);
-  await p.type('input[placeholder="Nombres *"]', 'Lucía');
+  await espera(400);
+  ok('al abrir "cliente nuevo" se oculta la lista de búsqueda', !(await p.evaluate(() => [...document.querySelectorAll('button')].some((b) => b.innerText.includes('Registrar cliente nuevo')))));
+  ok('el nombre buscado queda precargado', (await p.$eval('#ncNombres', (e) => e.value)) === 'Lucía');
   await p.type('input[placeholder="Apellidos"]', 'Gómez');
   ok('sin celular no se puede guardar el cliente', (await habilitado(p, 'button', 'Guardar')) === false);
   await p.type('input[placeholder="Celular *"]', '5555-7788');
@@ -109,8 +111,7 @@ try {
   ok('licencia con letras: aviso "Solo números"', (await texto(p)).includes('Solo números'));
   await p.click(`#al${k}`, { count: 3 }); await p.keyboard.press('Backspace');
   await p.type(`#al${k}`, '004321');
-  const sel = (await p.$$('select[aria-label="Agregar libro"]'))[0];
-  await sel.select(await sel.$$eval('option', (os) => os[1].value));
+  await agregarLibro(p, 0);
   await espera(2000);
   t = await texto(p);
   ok('licencia numérica aceptada', !t.includes('Solo números'));
@@ -133,15 +134,10 @@ try {
   console.log('--- POS: estado por libro (uno se lleva, otro queda pendiente)');
   await p.keyboard.press('F2');
   await espera(800);
-  const sl = (await p.$$('select[aria-label="Agregar libro"]'))[0];
   // Dos libros CON existencia (los que no tienen no muestran la casilla: no se pueden entregar ya).
-  const ops = await sl.$$eval('option', (os) =>
-    os.filter((o) => o.value && /\d+ disp\./.test(o.textContent)).slice(0, 2).map((o) => o.value),
-  );
-  await sl.select(ops[0]);
+  await agregarLibro(p, 0, { filtro: /\d+ disp\./ });
   await espera(1500);
-  const sl2 = (await p.$$('select[aria-label="Agregar libro"]'))[0];
-  await sl2.select(ops[1]);
+  await agregarLibro(p, 0, { filtro: /\d+ disp\./ });
   await espera(2500);
   const casillas = await p.$$('input[aria-label^="Se lleva ahora: "]');
   ok('cada libro con existencia tiene su casilla "Se lleva ahora"', casillas.length === 2, String(casillas.length));
@@ -157,8 +153,7 @@ try {
   console.log('--- POS: beca del 100 %');
   await p.keyboard.press('F2');
   await espera(800);
-  const sel2 = (await p.$$('select[aria-label="Agregar libro"]'))[0];
-  await sel2.select(await sel2.$$eval('option', (os) => os[1].value));
+  await agregarLibro(p, 0);
   await espera(1500);
   const v100 = await p.$$eval('#beca option', (os) => os.find((o) => o.textContent.includes('Beca completa')).value);
   await p.select('#beca', v100);
@@ -178,8 +173,7 @@ try {
   await espera(1200);
   await clic(p, 'button', 'Rodrigo Sin Cel');
   await espera(800);
-  const sel3 = (await p.$$('select[aria-label="Agregar libro"]'))[0];
-  await sel3.select(await sel3.$$eval('option', (os) => os[1].value));
+  await agregarLibro(p, 0);
   await espera(2000);
   ok('pide el celular del cliente', (await texto(p)).includes('Celular del cliente'));
   await p.keyboard.press('F9');
@@ -195,8 +189,7 @@ try {
   console.log('--- Validación al cobrar (sin avisos mientras se escribe)');
   await p.keyboard.press('F2');
   await espera(800);
-  const s4 = (await p.$$('select[aria-label="Agregar libro"]'))[0];
-  await s4.select(await s4.$$eval('option', (os) => os[1].value));
+  await agregarLibro(p, 0);
   await espera(1500);
   await clic(p, 'button', 'Agregar otro alumno');
   await espera(400);

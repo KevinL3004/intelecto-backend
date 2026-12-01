@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer-core';
+import { agregarLibro, opcionesLibros } from './libros.mjs';
 import fs from 'node:fs';
 const W = 'http://localhost:4300', A = 'http://localhost:3100/api/v1';
 const BUZON = new URL('../smtp/buzon/', import.meta.url).pathname;
@@ -74,7 +75,6 @@ try {
   await espera(600);
   await clic(p, 'button', 'Registrar cliente nuevo');
   await espera(300);
-  await p.type('input[placeholder="Nombres *"]', 'Marta');
   await p.type('input[placeholder="Apellidos"]', 'Pérez');
   await p.type('input[placeholder="Celular *"]', '5555-1234');
   await p.type('input[placeholder^="Correo"]', 'marta@example.com');
@@ -102,9 +102,7 @@ try {
   await p.type(`#an${k2}`, 'Sofía');
   await p.type(`#aa${k2}`, 'Pérez');
   await p.type(`#al${k2}`, '000402');
-  const sel2 = (await p.$$('select[aria-label="Agregar libro"]'))[1];
-  const libro = await sel2.$$eval('option', (os) => os[1].value);
-  await sel2.select(libro);
+  await agregarLibro(p, 1);
   await espera(2000);
   t = await texto(p);
   ok('dos bloques de alumno con su subtotal', (t.match(/Subtotal alumno/g) || []).length === 2);

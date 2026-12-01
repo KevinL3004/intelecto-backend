@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer-core';
+import { agregarLibro, opcionesLibros } from './libros.mjs';
 const W = 'http://localhost:4300', A = 'http://localhost:3100/api/v1';
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
 let fallas = 0;
@@ -98,11 +99,15 @@ try {
   t = await p.evaluate(() => document.body.innerText);
   ok('avisa que tiene libros por recoger', t.includes('Tiene libros por recoger') && t.includes(venta.codigo));
   ok('alumnos registrados como acceso rápido', t.includes('+ Luis Pérez') && t.includes('+ Ana Pérez'));
-  const opciones = await p.$$eval('select[aria-label="Agregar libro"] option', (os) => os.map((o) => o.textContent.trim()));
-  ok('el selector de libros muestra existencias', opciones.some((o) => /disp\.$/.test(o)), opciones[1]);
+  const opciones = await opcionesLibros(p, 0);
+  ok('el buscador de libros muestra existencias', opciones.some((o) => /\d+ disp\.|sin existencia/.test(o)), opciones[0]);
+  const tituloLibro = inv.find((f) => f.libroId === libro).titulo;
+  const parte = tituloLibro.slice(0, 6).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const filtradas = await opcionesLibros(p, 0, parte);
+  ok('buscar sin tildes ni mayúsculas filtra la lista', filtradas.length >= 1 && filtradas.length < opciones.length && filtradas.every((o) => o.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().includes(parte)), `${opciones.length} → ${filtradas.length}`);
   await clic(p, 'button', '+ Luis Pérez');
   await espera(300);
-  await p.select('select[aria-label="Agregar libro"]', String(libro));
+  await agregarLibro(p, 0, { texto: tituloLibro });
   await espera(2000);
   t = await p.evaluate(() => document.body.innerText);
   const caja2 = await p.$eval('[aria-label="Recargos vigentes por método de pago"]', (e) => e.innerText);
