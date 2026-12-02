@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@nestjs/cli": "12.0.11",
+    "@nestjs/cli": "12.0.15",
     "@nestjs/schematics": "12.0.12",
     "@nestjs/testing": "12.3.3",
     "@types/express": "5.0.6",
@@ -53,7 +53,7 @@
     "ts-jest": "29.4.15",
     "ts-node": "10.9.2",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.1"
+    "typescript-eslint": "8.74.0"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -72,13 +72,13 @@
     "node": ">=22.12.0"
   },
   "overrides": {
-    "glob@>=9.0.0 <14.0.2": "14.0.3",
-    "minimatch@>=7.0.0 <11.0.1": "11.0.5",
+    "glob@>=9.0.0 <14.0.6": "14.0.7",
+    "minimatch@>=7.0.0 <11.0.8": "11.0.10",
     "exceljs": {
       "uuid": "11.1.1"
     },
     "test-exclude": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.10"
     }
   }
 }
