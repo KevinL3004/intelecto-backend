@@ -46,7 +46,7 @@
     "@types/node": "22.20.5",
     "@types/pg": "8.23.1",
     "eslint": "9.39.5",
-    "eslint-config-prettier": "10.1.8",
+    "eslint-config-prettier": "10.1.9",
     "globals": "17.14.0",
     "jest": "30.5.2",
     "prettier": "3.10.1",
