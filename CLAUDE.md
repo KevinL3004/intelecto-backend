@@ -1,0 +1,55 @@
+# Ventas Intelecto — Backend (API + BD)
+
+Contexto compartido entre Claude en VS Code y el proyecto VENTAS INTELECTO en claude.ai. Kevin escribe en español: responde, comenta el código y escribe commits en español.
+
+## Producto
+- Sistema de Ventas Intelecto (SVI): venta de libros escolares por colegio en un POS de caja, con turnos, inventario, traslados, pedidos a proveedores, becas, combos, comprobantes por correo y reportes.
+- Cliente freelance: Intelecto (Guatemala). Moneda quetzal (`GTQ`), ventas por alumno con licencia digital, ciclo escolar en `parametro.ciclo_actual`.
+- Roles (`src/common/roles.ts`): `ADMIN`, `CONTADOR`, `CAJERO`. El cajero con colegio asignado solo opera su colegio (`common/utils/alcance.ts`).
+- Fase 2 (preparada, apagada): portal de clientes, pagos en línea y FEL. No se integra terminal POS de tarjeta: solo se registra el pago.
+- Proyecto independiente de SIPAE y DentApp (no mezclar código ni convenciones).
+- Si un requisito no está definido, pregunta antes de inventarlo.
+
+## Repositorios
+- `intelecto-backend` (este): API REST NestJS y la BD (`db/`). No hay repo `intelecto-db` aparte.
+- `intelecto-frontend`: Angular 22 standalone + Tailwind 3. Se espera clonado al lado de este (lo usan las pruebas e2e).
+- `VentasIntelecto`: repo viejo (2025), no se usa.
+
+## Stack
+NestJS 12 + TypeScript 6, TypeORM 0.3 (sin `synchronize`), PostgreSQL 16 en Docker, Node 22 (`.nvmrc`, mínimo 22.12). Prefijo `/api/v1`, Swagger en `/api/docs` (solo fuera de producción).
+Despliegue: Neon (BD) + Render (API, `render.yaml`) + Cloudflare Workers (frontend). Guía en `DESPLIEGUE.md`.
+
+## Comandos
+```bash
+cp .env.example .env && docker compose up -d   # postgres localhost:5434 + pgadmin localhost:5051
+npm install
+npm run start:dev                              # http://localhost:3000/api/v1
+npm run lint
+npm test                                       # unitarias (Jest, *.spec.ts)
+npm run build
+npm run db:migrar -- --ver                     # migraciones pendientes
+zsh test/e2e/regresion.sh                      # e2e completas (~30 min, entorno aislado)
+```
+CI (`.github/workflows/ci.yml`, Node 24): `npm ci --ignore-scripts`, `npm audit --audit-level=moderate`, lint, test y build. Deja todo en verde antes de abrir un PR.
+
+## Estructura
+- `src/main.ts`: helmet, `Cache-Control: no-store`, límites de cuerpo, `entradaSegura`, CORS (`CORS_ORIGIN`), `ValidationPipe` estricto.
+- `src/modules/<area>/`: un módulo por área (ventas, turnos, cajas, inventario, traslados, libros, combos, precios, becas, alumnos, personas, reportes, usuarios, auth, correo, bitacora…).
+- `src/common/`: guards (JWT, roles, feature), decoradores, `utils/money.ts`, validación de entrada.
+- `src/integraciones/`: proveedores de pagos y FEL (fase 2, `manual` por defecto).
+- `db/sql/`: `01_schema.sql`, `02_seed.sql`, `migrations/V00N__*.sql`, `demo/` (solo local). Ver `db/README.md`.
+- `test/e2e/` y `test/seguridad/`: pruebas de extremo a extremo y de seguridad.
+
+## Reglas
+- **KISS**: la solución más simple que cumpla el requisito.
+- **Dinero**: siempre `common/utils/money.ts` (decimal.js). Nunca `number` para montos.
+- **Esquema**: lo manda `db/sql/`. Nunca editar `01_schema.sql` ni una migración aplicada; cada cambio es una nueva `db/sql/migrations/V00N__descripcion.sql` (siguiente número libre) y se anota en la tabla de `db/README.md`.
+- **Permisos**: `@Roles(...)` en el controlador; sin decorador = cualquier autenticado; `@Public()` para rutas abiertas.
+- **Fase 2**: rutas con `@Feature('PORTAL_CLIENTES' | 'PAGOS_LINEA' | 'FEL')` responden 404 mientras la bandera esté en `false`.
+- **Bitácora**: todo cambio de datos llama a `BitacoraService.registrar`.
+- **OWASP Top 10** (ver `SECURITY.md`): DTOs `class-validator`, nada de SQL concatenado, sin secretos en el repo, sin datos personales en logs.
+- Toda variable de entorno nueva va en `.env.example` y en `src/config/env.validation.ts`; la API no arranca con valores de ejemplo.
+- `demo/` nunca se ejecuta en producción.
+
+## Mantener el contexto
+Cuando se tome una decisión de producto o arquitectura (nuevo módulo, regla de negocio, cambio de stack, versión fijada), actualiza este `CLAUDE.md` en el mismo commit que la implementa. Si afecta al frontend, actualiza también su `CLAUDE.md`. Mantenlo corto: lo que se deduce del código no va aquí.
