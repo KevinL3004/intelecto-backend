@@ -1,7 +1,8 @@
 // Alumnos, licencias, comprobante y correo (API de prueba en 3100 + SMTP falso en 2525).
 import fs from 'node:fs';
 const B = 'http://localhost:3100/api/v1';
-const BUZON = new URL('./smtp/buzon/', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const BUZON = fileURLToPath(new URL('./smtp/buzon/', import.meta.url));
 const T = {};
 let fallas = 0;
 const ok = (n, c, x = '') => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FAIL ') + n + (x ? '  → ' + x : '')); };

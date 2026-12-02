@@ -3,8 +3,9 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const RAIZ = new URL('./web/browser/', import.meta.url).pathname;
+const RAIZ = fileURLToPath(new URL('./web/browser/', import.meta.url));
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon', '.png': 'image/png', '.woff2': 'font/woff2' };
 
 // Cabeceras de la sección "/*" de _headers; la CSP permite además la API de prueba (:3000 → :3100).
