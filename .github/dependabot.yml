@@ -1,4 +1,5 @@
 version: 2
+# Solo versiones menores y parches: las mayores se evalúan aparte como decisión de stack (ver CLAUDE.md).
 updates:
   - package-ecosystem: npm
     directory: /
@@ -6,9 +7,20 @@ updates:
     open-pull-requests-limit: 10
     groups:
       nestjs: { patterns: ['@nestjs/*'] }
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      codeql: { patterns: ['github/codeql-action*'] }
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

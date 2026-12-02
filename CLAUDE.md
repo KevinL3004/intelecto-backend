@@ -51,6 +51,7 @@ CI (`.github/workflows/ci.yml`, Node 24): `npm ci --ignore-scripts`, `npm audit 
 - Toda variable de entorno nueva va en `.env.example` y en `src/config/env.validation.ts`; la API no arranca con valores de ejemplo.
 - `demo/` nunca se ejecuta en producción.
 - `overrides` de `package.json` (glob, minimatch, uuid): fijan versiones parcheadas de dependencias transitivas con avisos de `npm audit`. Revisa si siguen haciendo falta al actualizar jest, typeorm, @nestjs/cli o exceljs.
+- **Dependencias**: Dependabot solo propone versiones menores y parches (`.github/dependabot.yml`). Subir una versión mayor (TypeScript, Node, frameworks, ORM, Tailwind…) es una decisión de stack: se hace en su propio PR y se actualiza la sección Stack de este archivo.
 
 ## Mantener el contexto
 Cuando se tome una decisión de producto o arquitectura (nuevo módulo, regla de negocio, cambio de stack, versión fijada), actualiza este `CLAUDE.md` en el mismo commit que la implementa. Si afecta al frontend, actualiza también su `CLAUDE.md`. Mantenlo corto: lo que se deduce del código no va aquí.
