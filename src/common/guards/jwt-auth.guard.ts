@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { IS_PUBLIC } from '../decorators';
+import { IS_PUBLIC, SIN_ACTIVIDAD } from '../decorators';
 import { estadoUsuarioCache, EstadoUsuario } from './estado-usuario';
 import { SesionesService } from '../../modules/auth/sesiones.service';
 import { JWT_OPCIONES } from '../../modules/auth/auth.service';
@@ -43,7 +43,13 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token inválido o expirado');
     }
     // La sesión debe seguir vigente (logout, cambio de contraseña o reúso de refresh la revocan).
-    if (!(await this.sesiones.activa(payload.sid)))
+    // Las rutas de segundo plano (@SinActividad) validan la sesión pero no reinician la inactividad.
+    const sinActividad = !!this.reflector.getAllAndOverride<boolean>(SIN_ACTIVIDAD, [
+      ctx.getHandler(),
+      ctx.getClass(),
+    ]);
+    const ip = String(req.ip ?? '').slice(0, 45);
+    if (!(await this.sesiones.activa(payload.sid, { tocar: !sinActividad, ip })))
       throw new UnauthorizedException('Sesión cerrada');
 
     // Rol y colegio se toman de la BD (no del token) para que los cambios apliquen al instante.

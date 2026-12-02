@@ -4,6 +4,8 @@ import {
   IsInt,
   IsNotEmpty,
   IsOptional,
+  Max,
+  Min,
   IsString,
   MinLength,
   validateSync,
@@ -16,6 +18,8 @@ class EnvVars {
   /** Secreto HS256 del token de acceso: mínimo 32 caracteres (`openssl rand -hex 32`). */
   @IsString() @MinLength(32) JWT_SECRET: string;
   @IsString() @IsNotEmpty() CORS_ORIGIN: string;
+  /** Minutos sin actividad tras los cuales la sesión expira (5 a 720; por defecto 30). */
+  @Type(() => Number) @IsInt() @Min(5) @Max(720) @IsOptional() SESION_INACTIVIDAD_MIN: number = 30;
 }
 
 /** Valores de ejemplo que nunca deben llegar a producción. */

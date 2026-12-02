@@ -35,6 +35,8 @@ services:
         value: 15m
       - key: JWT_REFRESH_EXPIRES_IN
         value: 7d
+      - key: SESION_INACTIVIDAD_MIN
+        value: "30"
       - key: CORS_ORIGIN
         sync: false # URL https del frontend en Cloudflare, p. ej. https://intelecto-frontend.<cuenta>.workers.dev
       # Correo de comprobantes: dejar en false hasta tener proveedor SMTP y DNS (SPF/DKIM/DMARC).

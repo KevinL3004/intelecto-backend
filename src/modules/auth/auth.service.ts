@@ -178,7 +178,11 @@ export class AuthService {
         expiresIn: this.config.get('JWT_EXPIRES_IN', '15m'),
       },
     );
-    return { access_token, refresh_token: refreshToken };
+    return {
+      access_token,
+      refresh_token: refreshToken,
+      inactividad_seg: this.sesiones.inactividadSeg(),
+    };
   }
 
   private perfilDe(u: Usuario) {

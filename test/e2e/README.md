@@ -31,6 +31,7 @@ La primera vez, `preparar.sh` instala las herramientas de prueba en `ui/` y `smt
 | `logistica.mjs` | Traslados entre colegios y pedidos a proveedor |
 | `alumnos.mjs` | Alumnos y encargados, licencias (únicas, solo números), comprobante por correo |
 | `seguridad.mjs` | Sesiones, fuerza bruta, enumeración de usuarios, cabeceras, permisos |
+| `inactividad.mjs` | Cierre de sesión por inactividad (401, revocación EXPIRADA, refresh, toque de `ultimo_uso`) |
 | `ajustes.mjs` | Becas, depósito, celular obligatorio, licencia numérica, parentescos, envío a domicilio |
 | `ui/*.mjs` | Las mismas reglas vistas en pantalla (POS, ticket, menú, análisis, becas, CSP sin errores) |
 | `../seguridad/` | Fuzzer de seguridad e integridad bajo concurrencia (ver su README) |

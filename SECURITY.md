@@ -20,7 +20,7 @@ en este repositorio. Se responde en un máximo de 5 días hábiles.
 | Enumeración | Mismo mensaje para usuario inexistente y contraseña errónea; comparación contra un hash señuelo para que el tiempo de respuesta no revele si el usuario existe. |
 | Token de acceso | JWT HS256 de 15 min; algoritmo, emisor y audiencia verificados; incluye el id de sesión. |
 | Refresh token | Opaco (`<sesión>.<256 bits aleatorios>`); en BD solo su SHA-256. **Rota** en cada uso; presentar uno ya usado **revoca la sesión** (posible robo) y se registra. |
-| Revocación | Logout, cambio o restablecimiento de contraseña y desactivación del usuario revocan las sesiones. Vida máxima 7 días; 12 h de inactividad la expiran. |
+| Revocación | Logout, cambio o restablecimiento de contraseña y desactivación del usuario revocan las sesiones. Vida máxima 7 días; `SESION_INACTIVIDAD_MIN` (30 min por defecto) expira la sesión sin actividad del usuario; se valida en el servidor en cada petición y en el refresh, y queda en bitácora (`SESION_EXPIRADA_INACTIVIDAD`). Cuentan como actividad las peticiones normales a la API; **no** cuentan las rutas de segundo plano exentas, marcadas `@SinActividad` (hoy solo `GET /avisos`), ni el refresh del token. Todo polling nuevo del frontend debe marcarse `@SinActividad`; si no, mantendría viva la sesión. Margen de error: ~1 min por la escritura acotada de `ultimo_uso` más 30 s de caché. |
 | Estado en vivo | Rol, colegio y estado activo se leen de la BD (caché ≤ 30 s), no del token. |
 | Primer administrador | El seed lo crea **sin contraseña utilizable**; se asigna con `npm run usuario:password -- admin`. |
 

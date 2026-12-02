@@ -1,13 +1,16 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { BitacoraService } from '../bitacora/bitacora.service';
 import { sesionCache } from '../../common/guards/estado-usuario';
 import { filas } from '../../common/utils/filas';
 
-/** Sin actividad por más de este tiempo, la sesión expira aunque no haya llegado a su vida máxima. */
-const INACTIVIDAD_MAX_MS = 12 * 60 * 60 * 1000;
+/** Inactividad por defecto (minutos) si SESION_INACTIVIDAD_MIN no está definida. */
+const INACTIVIDAD_MIN_DEFECTO = 30;
+
+/** Mínimo entre escrituras de `ultimo_uso` por sesión. */
+const TOQUE_ULTIMO_USO_SEG = 60;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const iguales = (a: string, b: string) =>
@@ -36,6 +39,15 @@ export class SesionesService {
     return Number(m[1]) * (m[2] === 'd' ? 24 : 1) * 3600 * 1000;
   }
 
+  /**
+   * Sin actividad por más de este tiempo (SESION_INACTIVIDAD_MIN), la sesión expira aunque
+   * no haya llegado a su vida máxima. En segundos; el frontend lo usa para su propio aviso.
+   */
+  inactividadSeg() {
+    const min = Number(this.config.get('SESION_INACTIVIDAD_MIN', INACTIVIDAD_MIN_DEFECTO));
+    return (Number.isFinite(min) && min > 0 ? min : INACTIVIDAD_MIN_DEFECTO) * 60;
+  }
+
   /** Crea la sesión y devuelve su id y el refresh token (solo esta vez se conoce en claro). */
   async crear(usuarioId: number, ip: string, userAgent: string) {
     const secreto = randomBytes(32).toString('base64url');
@@ -55,6 +67,8 @@ export class SesionesService {
 
   /**
    * Valida y rota el refresh token. Devuelve el usuario y el nuevo refresh token.
+   * NO cuenta como actividad: no toca `ultimo_uso` (un refresh automático por 401 de una
+   * petición de fondo no debe reiniciar la inactividad).
    * Si el token ya había sido rotado (reúso), revoca la sesión completa.
    */
   async rotar(refreshToken: string, ip: string) {
@@ -67,17 +81,19 @@ export class SesionesService {
     const r = await this.ds.transaction(async (m) => {
       const [s] = await m.query(
         `SELECT id, usuario_id AS "usuarioId", refresh_hash AS hash, revocada_en AS "revocadaEn",
-                expira_en AS "expiraEn", ultimo_uso AS "ultimoUso"
+                (expira_en < now()) AS vencida,
+                (ultimo_uso < now() - make_interval(secs => $2::int)) AS inactiva
            FROM sesion WHERE id = $1 FOR UPDATE`,
-        [sesionId],
+        [sesionId, this.inactividadSeg()],
       );
       if (!s || s.revocadaEn) return { estado: 'INVALIDA' as const };
-      const ahora = Date.now();
-      if (
-        new Date(s.expiraEn).getTime() < ahora ||
-        ahora - new Date(s.ultimoUso).getTime() > INACTIVIDAD_MAX_MS
-      ) {
+      // Vencida e inactiva se calculan con el reloj de la BD (no el de Node).
+      if (s.vencida) {
         await this.revocarEn(m, s.id, 'EXPIRADA');
+        return { estado: 'INVALIDA' as const };
+      }
+      if (s.inactiva) {
+        await this.expirarPorInactividad(m, s.id, ip);
         return { estado: 'INVALIDA' as const };
       }
       if (!iguales(sha256(secreto), s.hash)) {
@@ -96,10 +112,11 @@ export class SesionesService {
         return { estado: 'INVALIDA' as const };
       }
       const nuevo = randomBytes(32).toString('base64url');
-      await m.query(
-        `UPDATE sesion SET refresh_hash = $2, ultimo_uso = now(), ip = $3 WHERE id = $1`,
-        [s.id, sha256(nuevo), ip || null],
-      );
+      await m.query(`UPDATE sesion SET refresh_hash = $2, ip = $3 WHERE id = $1`, [
+        s.id,
+        sha256(nuevo),
+        ip || null,
+      ]);
       return {
         estado: 'OK' as const,
         usuarioId: s.usuarioId as number,
@@ -111,18 +128,75 @@ export class SesionesService {
     return r;
   }
 
-  /** ¿La sesión sigue vigente? (lo consulta el guard en cada petición, con caché corto). */
-  async activa(sesionId: string): Promise<boolean> {
+  /**
+   * ¿La sesión sigue vigente? (lo consulta el guard en cada petición, con caché corto).
+   *
+   * `ultimo_uso` es la última actividad REAL del usuario. Cuentan las peticiones normales
+   * (`tocar: true`); NO cuentan las rutas de segundo plano (`@SinActividad`, `tocar: false`)
+   * ni el refresh del token. Aun así, `tocar: false` valida la inactividad y revoca si toca.
+   */
+  async activa(
+    sesionId: string,
+    { tocar = true, ip }: { tocar?: boolean; ip?: string } = {},
+  ): Promise<boolean> {
     if (!UUID.test(sesionId)) return false;
     const enCache = sesionCache.leer(sesionId);
     if (enCache !== undefined) return enCache;
+    // Una sola lectura calcula todo en el reloj de la BD (sin desfases entre instancias).
     const [s] = await this.ds.query(
-      `SELECT (revocada_en IS NULL AND expira_en > now()) AS activa FROM sesion WHERE id = $1`,
-      [sesionId],
+      `SELECT (revocada_en IS NULL AND expira_en > now()) AS vigente,
+              (ultimo_uso < now() - make_interval(secs => $2::int)) AS inactiva,
+              (ultimo_uso < now() - make_interval(secs => $3::int)) AS "tocar"
+         FROM sesion WHERE id = $1`,
+      [sesionId, this.inactividadSeg(), TOQUE_ULTIMO_USO_SEG],
     );
-    const activa = !!s?.activa;
+    const activa = !!s?.vigente && !s.inactiva;
+    if (s?.vigente && s.inactiva) {
+      // Inactividad: se revoca en BD para que el refresh tampoco la reviva.
+      // UPDATE + bitácora atómicos: si falla la bitácora, el rollback deja la sesión sin revocar
+      // y la siguiente petición reintenta (el evento de auditoría no se pierde).
+      await this.ds.transaction((m) => this.expirarPorInactividad(m, sesionId, ip));
+    } else if (activa && tocar && s.tocar) {
+      // Escritura acotada: como mucho una por minuto y sesión (no una por petición).
+      await this.ds.query(
+        `UPDATE sesion SET ultimo_uso = now() WHERE id = $1 AND revocada_en IS NULL`,
+        [sesionId],
+      );
+    }
+    // Con la caché de 30 s, la inactividad se mide con un margen de error de ~1 min
+    // (granularidad del toque) más hasta 30 s de caché: aceptable frente a 30 min. Una petición
+    // @SinActividad que llena la caché puede retrasar hasta 30 s el toque de una petición real.
+    // La caché se escribe después del commit de la transacción de arriba.
     sesionCache.guardar(sesionId, activa);
     return activa;
+  }
+
+  /**
+   * Revoca por inactividad solo si sigue inactiva y sin revocar (condicional: si otra petición
+   * la tocó o ya la revocó, no hace nada) y deja UN registro en bitácora.
+   */
+  private async expirarPorInactividad(m: EntityManager, sesionId: string, ip?: string) {
+    const r = filas<{ usuarioId: number }>(
+      await m.query(
+        `UPDATE sesion SET revocada_en = now(), motivo_revocacion = 'EXPIRADA'
+          WHERE id = $1 AND revocada_en IS NULL
+            AND ultimo_uso < now() - make_interval(secs => $2::int)
+        RETURNING usuario_id AS "usuarioId"`,
+        [sesionId, this.inactividadSeg()],
+      ),
+    );
+    sesionCache.invalidar(sesionId);
+    if (!r.length) return;
+    await this.bitacora.registrar(
+      {
+        usuarioId: r[0].usuarioId,
+        accion: 'SESION_EXPIRADA_INACTIVIDAD',
+        entidad: 'sesion',
+        entidadId: sesionId,
+        ip: ip || null,
+      },
+      m,
+    );
   }
 
   revocar(sesionId: string, motivo: MotivoRevocacion) {

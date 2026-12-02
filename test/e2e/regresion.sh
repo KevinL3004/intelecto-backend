@@ -22,8 +22,9 @@ limpia; cd $E && r logistica node logistica.mjs
 limpia; cd $E && r alumnos node alumnos.mjs
 limpia; cd $E && r seguridad node seguridad.mjs
 limpia; cd $E && r ajustes node ajustes.mjs
+limpia; cd $E && r inactividad node inactividad.mjs
 limpia; cd $B && r integridad node test/seguridad/integridad.mjs
-for u in seguridad-ui pos-alumnos menu-info ajustes-ui; do limpia; cd $E/ui && r $u node $u.mjs; done
+for u in seguridad-ui pos-alumnos menu-info ajustes-ui inactividad-ui; do limpia; cd $E/ui && r $u node $u.mjs; done
 limpia; historial; cd $E/ui && r analisis-ui node analisis-ui.mjs && r aviso-ui node aviso-ui.mjs
 limpia; cd $E/salidas && echo "== fuzz (seguridad)" && node $B/test/seguridad/fuzz.mjs > fuzz.txt 2>&1
 grep -A1 "Peticiones" $E/salidas/fuzz.txt; grep -E "^### |✅|❌" $E/salidas/fuzz.txt

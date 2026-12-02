@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
-import { CurrentUser, UsuarioActual } from '../../common/decorators';
+import { CurrentUser, SinActividad, UsuarioActual } from '../../common/decorators';
 import { Rol } from '../../common/roles';
 
 /**
@@ -14,6 +14,8 @@ import { Rol } from '../../common/roles';
 export class AvisosController {
   constructor(private readonly ds: DataSource) {}
 
+  /** Se consulta cada 60 s en segundo plano: no cuenta como actividad (ver SinActividad). */
+  @SinActividad()
   @Get()
   async avisos(@CurrentUser() u: UsuarioActual) {
     const cajero = u.rol === Rol.CAJERO;

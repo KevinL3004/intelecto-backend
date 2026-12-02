@@ -32,6 +32,11 @@ docker compose logs -f api
 | `npm test` | Pruebas unitarias |
 | `npm run build` | Compilar a `dist/` |
 
+## Sesión
+| Variable | Defecto | Uso |
+|---|---|---|
+| `SESION_INACTIVIDAD_MIN` | `30` (rango 5–720) | Minutos sin actividad tras los cuales la sesión expira y hay que iniciar sesión de nuevo. `login` y `refresh` devuelven `inactividad_seg` para que el frontend lo refleje. |
+
 ## Reglas del proyecto
 - Montos: siempre `common/utils/money.ts` (decimal.js). Nunca `number` para dinero.
 - Esquema: lo manda `db/sql/`. `synchronize` está apagado.
