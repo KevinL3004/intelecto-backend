@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { Usuario } from '../../database/entities';
 import { BitacoraService } from '../bitacora/bitacora.service';
@@ -10,6 +10,7 @@ import { BusinessError } from '../../common/errors';
 import { BCRYPT_COSTO, mensajePassword, problemasPassword } from '../../common/utils/password';
 import { estadoUsuarioCache } from '../../common/guards/estado-usuario';
 import { SesionesService } from './sesiones.service';
+import { TokensPasswordService } from './tokens-password.service';
 
 const MAX_INTENTOS = 5;
 const MINUTOS_BLOQUEO = 15;
@@ -30,6 +31,8 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly bitacora: BitacoraService,
     private readonly sesiones: SesionesService,
+    private readonly tokensPassword: TokensPasswordService,
+    private readonly ds: DataSource,
   ) {}
 
   async login(username: string, password: string, ip: string, userAgent: string) {
@@ -152,6 +155,8 @@ export class AuthService {
       debeCambiarPassword: false,
     });
     const cerradas = await this.sesiones.revocarTodas(id, 'CAMBIO_PASSWORD', sesionId);
+    // Un enlace de recuperación pendiente ya no debe poder cambiar la contraseña después.
+    await this.tokensPassword.invalidarPendientes(this.ds.manager, id);
     estadoUsuarioCache.invalidar(id);
     await this.bitacora.registrar({
       usuarioId: id,

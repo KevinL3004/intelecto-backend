@@ -52,7 +52,7 @@ Antes de empezar, decida los nombres (de ellos salen las URL):
 algo trae un valor de ejemplo, si el SSL está apagado o si CORS no es https: el log lo indica.
 
 > **Plan**: Free sirve para probar. Se duerme tras 15 minutos sin uso (cerca de un minuto en
-> despertar) y bloquea los puertos de correo 25/465/587. Antes de usarlo en caja real, cambie a
+> despertar) y bloquea los puertos de correo 25/465/587 (use `CORREO_PROVEEDOR=brevo-api`). Antes de usarlo en caja real, cambie a
 > Starter: en `render.yaml`, `plan: starter` (y, si quiere, Docker con `preDeployCommand`).
 
 ## 3. Cloudflare (frontend)
@@ -138,9 +138,10 @@ cuenta.
 actualice `DATABASE_URL` en Render. Para `JWT_SECRET`, genere uno nuevo con `openssl rand -hex 32`;
 todas las sesiones se cierran.
 
-**Correo de comprobantes**: cuando tenga proveedor SMTP y los registros SPF, DKIM y DMARC
-publicados, agregue en Render las variables de la sección "Correo de comprobantes" del
-[README](README.md) y ponga `CORREO_HABILITADO=true`.
+**Correo de comprobantes**: en Render Free use `CORREO_PROVEEDOR=brevo-api` (HTTPS, no usa puertos
+SMTP) con `BREVO_API_KEY`; con SMTP necesita un plan que no bloquee esos puertos. En ambos casos
+publique los registros SPF, DKIM y DMARC del dominio remitente, agregue en Render las variables de la
+sección "Correo de comprobantes" del [README](README.md) y ponga `CORREO_HABILITADO=true`.
 
 **Dominio propio** (opcional, p. ej. `ventas.intelecto.com` y `api.intelecto.com`): agréguelo
 en Cloudflare (Custom domains) y en Render (Custom Domains). Luego actualice `CORS_ORIGIN` en

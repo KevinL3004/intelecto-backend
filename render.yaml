@@ -42,6 +42,13 @@ services:
       # Correo de comprobantes: dejar en false hasta tener proveedor SMTP y DNS (SPF/DKIM/DMARC).
       - key: CORREO_HABILITADO
         value: "false"
+      # Transporte de correo: brevo-api usa HTTPS (443), que Render free no bloquea; smtp usa los puertos 25/465/587.
+      - key: CORREO_PROVEEDOR
+        value: "brevo-api"
+      - key: BREVO_API_KEY
+        sync: false # API key de Brevo (SMTP & API > API Keys); solo en Render
+      - key: FRONTEND_URL
+        sync: false # URL https del frontend (la misma de CORS_ORIGIN); base de los enlaces de los correos de contraseña
       - key: FEATURE_PORTAL_CLIENTES
         value: "false"
       - key: FEATURE_PAGOS_LINEA

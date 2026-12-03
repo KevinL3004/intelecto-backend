@@ -31,7 +31,10 @@ export class PersonasController {
     return this.service.crear(dto, u.id, ip);
   }
 
-  /** Todos los roles completan celular, correo o dirección del cliente al vender o entregar. */
+  /**
+   * Todos los roles completan celular, correo o dirección del cliente al vender o entregar.
+   * El correo de una persona con usuario solo lo cambia un Admin (403 para los demás).
+   */
   @Patch(':id/contacto')
   contacto(
     @ParamId('id') id: number,
@@ -39,7 +42,7 @@ export class PersonasController {
     @CurrentUser() u: UsuarioActual,
     @ClientIp() ip: string,
   ) {
-    return this.service.contacto(id, dto, u.id, ip);
+    return this.service.contacto(id, dto, u, ip);
   }
 
   @Roles(Rol.ADMIN)

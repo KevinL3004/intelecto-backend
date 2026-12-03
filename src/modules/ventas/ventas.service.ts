@@ -40,6 +40,7 @@ import {
 } from './dto/venta.dto';
 import { consultarVenta, datosEmpresa } from './consulta-venta';
 import { CorreoService } from '../correo/correo.service';
+import { TokensPasswordService } from '../auth/tokens-password.service';
 import { AlumnosService } from '../alumnos/alumnos.service';
 
 export interface LineaPlan {
@@ -130,6 +131,7 @@ export class VentasService {
     private readonly turnos: TurnosService,
     private readonly bitacora: BitacoraService,
     private readonly correo: CorreoService,
+    private readonly tokens: TokensPasswordService,
     private readonly alumnos: AlumnosService,
   ) {}
 
@@ -371,7 +373,13 @@ export class VentasService {
             403,
           );
         if (p && !p.generico) {
+          // Si el cliente es también un usuario del sistema, solo un Admin cambia su correo.
+          const usuarios =
+            p.correo !== dto.correo
+              ? await this.tokens.validarCambioCorreo(m, v.clienteId, u.rol)
+              : [];
           await m.query(`UPDATE persona SET correo = $2 WHERE id = $1`, [v.clienteId, dto.correo]);
+          await this.tokens.alCambiarCorreo(m, usuarios, u.id, ip, v.clienteId);
           await this.bitacora.registrar(
             {
               usuarioId: u.id,
