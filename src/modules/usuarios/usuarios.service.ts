@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { Persona, Usuario } from '../../database/entities';
 import { coincide, patron } from '../../common/utils/busqueda';
@@ -12,6 +13,10 @@ import { Rol } from '../../common/roles';
 import { estadoUsuarioCache } from '../../common/guards/estado-usuario';
 import { BCRYPT_COSTO, mensajePassword, problemasPassword } from '../../common/utils/password';
 import { SesionesService } from '../auth/sesiones.service';
+import { TokensPasswordService } from '../auth/tokens-password.service';
+import { CorreoService } from '../correo/correo.service';
+import { enlaceRestablecer } from '../correo/plantillas-cuenta';
+import { filas } from '../../common/utils/filas';
 
 /** El cajero opera en un solo colegio: es obligatorio asignarlo. */
 function validarColegioCajero(rol: Rol, colegioId: number | null | undefined) {
@@ -21,11 +26,16 @@ function validarColegioCajero(rol: Rol, colegioId: number | null | undefined) {
 
 @Injectable()
 export class UsuariosService {
+  private readonly log = new Logger('Usuarios');
+
   constructor(
     @InjectRepository(Usuario) private readonly repo: Repository<Usuario>,
     private readonly ds: DataSource,
     private readonly bitacora: BitacoraService,
     private readonly sesiones: SesionesService,
+    private readonly correo: CorreoService,
+    private readonly tokens: TokensPasswordService,
+    private readonly config: ConfigService,
   ) {}
 
   async listar(f: PaginationDto & { rol?: string }) {
@@ -101,6 +111,7 @@ export class UsuariosService {
         },
         m,
       );
+      await this.encolarBienvenida(m, u.id, u.username, personaId!, actorId);
       return { id: u.id, username: u.username, rol: u.rol, personaId };
     });
   }
@@ -119,7 +130,10 @@ export class UsuariosService {
     );
     await this.repo.update(id, dto);
     estadoUsuarioCache.invalidar(id);
-    if (dto.activo === false) await this.sesiones.revocarTodas(id, 'USUARIO_DESACTIVADO');
+    if (dto.activo === false) {
+      await this.sesiones.revocarTodas(id, 'USUARIO_DESACTIVADO');
+      await this.tokens.invalidarPendientes(this.ds.manager, id);
+    }
     const despues = await this.obtener(id);
     await this.bitacora.registrar({
       usuarioId: actorId,
@@ -146,6 +160,7 @@ export class UsuariosService {
     });
     // Quien tenía la contraseña anterior pierde el acceso de inmediato.
     await this.sesiones.revocarTodas(id, 'RESET_PASSWORD');
+    await this.tokens.invalidarPendientes(this.ds.manager, id);
     estadoUsuarioCache.invalidar(id);
     await this.bitacora.registrar({
       usuarioId: actorId,
@@ -154,7 +169,59 @@ export class UsuariosService {
       entidadId: id,
       ip,
     });
+    await this.avisarReset(u, actorId);
     return { ok: true };
+  }
+
+  /** Bienvenida con enlace para crear su contraseña, en la misma transacción que el alta. */
+  private async encolarBienvenida(
+    m: EntityManager,
+    usuarioId: number,
+    username: string,
+    personaId: number,
+    actorId: number,
+  ) {
+    if (!this.correo.habilitado) return;
+    const [p] = filas<{ nombres: string; apellidos: string; correo: string | null }>(
+      await m.query(`SELECT nombres, apellidos, correo FROM persona WHERE id = $1`, [personaId]),
+    );
+    if (!p?.correo?.trim()) return;
+    const token = await this.tokens.generar(m, usuarioId, 'BIENVENIDA');
+    await this.correo.encolarTransaccional(
+      m,
+      'BIENVENIDA',
+      p.correo,
+      {
+        username,
+        nombre: `${p.nombres} ${p.apellidos}`.trim(),
+        enlace: enlaceRestablecer(
+          String(this.config.get<string>('FRONTEND_URL') ?? ''),
+          token,
+          'bienvenida',
+        ),
+        vigenciaHoras: this.tokens.vigenciaMin('BIENVENIDA') / 60,
+      },
+      actorId,
+    );
+  }
+
+  /** Avisa por correo del reset (sin contraseña ni enlace). Si falla, el reset ya hecho no se afecta. */
+  private async avisarReset(u: Usuario, actorId: number) {
+    const correo = u.persona?.correo?.trim();
+    if (!u.activo || !correo) return;
+    try {
+      await this.correo.encolarTransaccional(
+        this.ds.manager,
+        'AVISO_RESET_PASSWORD',
+        correo,
+        { username: u.username, fechaIso: new Date().toISOString() },
+        actorId,
+      );
+    } catch (e) {
+      this.log.warn(
+        `No se pudo encolar el aviso de reset del usuario ${u.id}: ${(e as Error).message}`,
+      );
+    }
   }
 
   /** Los usuarios siempre tienen historial (bitácora): se desactivan. */

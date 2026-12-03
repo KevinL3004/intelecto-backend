@@ -61,6 +61,7 @@ docker exec -i intelecto_postgres psql -U intelecto -d intelecto < db/sql/migrat
 | V004 | Sesiones revocables con rotación de refresh token |
 | V005 | Alumnos y encargados, ventas por alumno con licencia digital, bandeja de correo y datos del comprobante |
 | V006 | Becas (catálogo del Admin), pago por depósito, dirección del cliente y entregas a domicilio, parentescos abuelo/a y tutor legal, licencias iguales sin ceros a la izquierda |
+| V007 | Tokens de un solo uso para recuperar la contraseña y dar la bienvenida (`token_password`) y datos efímeros del correo (`correo_saliente.datos`) |
 
 ## Respaldo
 ```bash

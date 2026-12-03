@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import { QueryFailedError, UpdateValuesMissingError } from 'typeorm';
 
 type HttpBody = string | { error?: string; message?: string | string[] };
@@ -34,6 +35,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
         if (body.error && body.error.toUpperCase() === body.error) error = body.error;
       }
       if (status === HttpStatus.BAD_REQUEST && Array.isArray(message)) error = 'VALIDACION';
+      // El mensaje por defecto del throttler es técnico ("ThrottlerException: Too Many Requests").
+      if (exception instanceof ThrottlerException)
+        message = 'Demasiadas solicitudes, intente más tarde.';
     } else if (exception instanceof QueryFailedError) {
       const code = (exception as QueryFailedError & { code?: string }).code;
       if (code === '23505') {

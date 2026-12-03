@@ -31,3 +31,31 @@ export class TemaDto {
   @IsIn(['light', 'dark', 'system'])
   tema: 'light' | 'dark' | 'system';
 }
+
+export class RecuperarDto {
+  @ApiProperty({ description: 'Usuario o correo', example: 'ana.perez' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(254)
+  identificador: string;
+}
+
+/**
+ * La política de contraseña se valida aquí primero (`@PasswordSegura`): una contraseña débil se
+ * rechaza con 400 `VALIDACION` (message como arreglo) y el token NO se consume. El servicio la
+ * vuelve a validar como defensa y añade la regla del nombre de usuario, que el DTO no conoce
+ * (400 `PASSWORD_DEBIL`, tampoco consume el token).
+ */
+export class RestablecerDto {
+  @ApiProperty({ description: 'Token recibido por correo' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  token: string;
+  @ApiProperty({
+    description: '12+ caracteres, mayúscula, minúscula y número; sin palabras comunes',
+  })
+  @IsString()
+  @PasswordSegura()
+  nueva: string;
+}

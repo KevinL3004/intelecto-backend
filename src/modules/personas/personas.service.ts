@@ -1,12 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Brackets, DataSource, Repository } from 'typeorm';
 import { Persona } from '../../database/entities';
 import { coincide, patron } from '../../common/utils/busqueda';
 import { paginate, PaginationDto } from '../../common/dto/pagination.dto';
 import { eliminarODesactivar } from '../../common/utils/soft-delete';
 import { BitacoraService } from '../bitacora/bitacora.service';
 import { BusinessError } from '../../common/errors';
+import { Rol } from '../../common/roles';
+import { TokensPasswordService } from '../auth/tokens-password.service';
 import { ContactoPersonaDto, CrearPersonaDto, EditarPersonaDto } from './dto/persona.dto';
 
 const norm = (t: string) =>
@@ -22,6 +24,8 @@ export class PersonasService {
   constructor(
     @InjectRepository(Persona) private readonly repo: Repository<Persona>,
     private readonly bitacora: BitacoraService,
+    private readonly ds: DataSource,
+    private readonly tokens: TokensPasswordService,
   ) {}
 
   async listar(f: PaginationDto) {
@@ -73,21 +77,35 @@ export class PersonasService {
 
   async editar(id: number, dto: EditarPersonaDto, usuarioId: number, ip: string) {
     const antes = await this.obtener(id);
-    const despues = await this.repo.save({ ...antes, ...dto });
-    await this.bitacora.registrar({
-      usuarioId,
-      accion: 'EDITAR',
-      entidad: 'persona',
-      entidadId: id,
-      antes,
-      despues,
-      ip,
+    const cambiaCorreo = dto.correo !== undefined && dto.correo !== antes.correo;
+    const despues = await this.ds.transaction(async (m) => {
+      // Editar es solo de Admin; igual se invalidan los tokens si cambia el correo de un usuario.
+      const usuarios = cambiaCorreo ? await this.tokens.validarCambioCorreo(m, id, Rol.ADMIN) : [];
+      const guardada = await m.getRepository(Persona).save({ ...antes, ...dto });
+      await this.bitacora.registrar(
+        {
+          usuarioId,
+          accion: 'EDITAR',
+          entidad: 'persona',
+          entidadId: id,
+          antes,
+          despues: guardada,
+          ip,
+        },
+        m,
+      );
+      await this.tokens.alCambiarCorreo(m, usuarios, usuarioId, ip, id);
+      return guardada;
     });
     return despues;
   }
 
-  /** Datos de contacto (cualquier rol). El cliente genérico Consumidor Final no se modifica. */
-  async contacto(id: number, dto: ContactoPersonaDto, usuarioId: number, ip: string) {
+  /**
+   * Datos de contacto (cualquier rol). El cliente genérico Consumidor Final no se modifica.
+   * El correo de una persona con usuario solo lo cambia un Admin: de él depende la recuperación
+   * de contraseña de esa cuenta.
+   */
+  async contacto(id: number, dto: ContactoPersonaDto, actor: { id: number; rol: Rol }, ip: string) {
     const antes = await this.obtener(id);
     if (antes.nit === 'CF' && norm(`${antes.nombres} ${antes.apellidos}`) === 'consumidor final')
       throw new BusinessError(
@@ -99,17 +117,25 @@ export class PersonasService {
     if (dto.telefono !== undefined) cambios.telefono = dto.telefono;
     if (dto.correo !== undefined) cambios.correo = dto.correo;
     if (dto.direccion !== undefined) cambios.direccion = dto.direccion;
-    const despues = await this.repo.save({ ...antes, ...cambios });
-    await this.bitacora.registrar({
-      usuarioId,
-      accion: 'EDITAR_CONTACTO',
-      entidad: 'persona',
-      entidadId: id,
-      antes: { telefono: antes.telefono, correo: antes.correo, direccion: antes.direccion },
-      despues: cambios,
-      ip,
+    const cambiaCorreo = dto.correo !== undefined && dto.correo !== antes.correo;
+    return this.ds.transaction(async (m) => {
+      const usuarios = cambiaCorreo ? await this.tokens.validarCambioCorreo(m, id, actor.rol) : [];
+      const despues = await m.getRepository(Persona).save({ ...antes, ...cambios });
+      await this.bitacora.registrar(
+        {
+          usuarioId: actor.id,
+          accion: 'EDITAR_CONTACTO',
+          entidad: 'persona',
+          entidadId: id,
+          antes: { telefono: antes.telefono, correo: antes.correo, direccion: antes.direccion },
+          despues: cambios,
+          ip,
+        },
+        m,
+      );
+      await this.tokens.alCambiarCorreo(m, usuarios, actor.id, ip, id);
+      return despues;
     });
-    return despues;
   }
 
   async eliminar(id: number, usuarioId: number, ip: string) {
